@@ -1,5 +1,5 @@
 import * as v from 'valibot';
-import { FieldTypeSchema, type FieldType } from './field-type';
+import { FieldTypeSchema, type FieldType, type TypedField } from './field-type';
 
 /** The data locale of one fill: it applies to the whole person record. */
 export const LocaleSchema = v.picklist(['en', 'ja']);
@@ -32,15 +32,23 @@ export const LocaleDecisionSchema = v.object({
 export type LocaleDecision = v.InferOutput<typeof LocaleDecisionSchema>;
 
 /**
- * Resolve one fill's locale from the requested one and every field type
+ * Whether only a Japanese person can fill this field: a JA-only type, or a
+ * zip split into parts (〒 3+4; a US ZIP+4 split is never grouped).
+ */
+export function needsJa({ fieldType, part }: TypedField): boolean {
+  return JA_ONLY_FIELD_TYPES.has(fieldType) || (fieldType === 'zip' && typeof part === 'object');
+}
+
+/**
+ * Resolve one fill's locale from the requested one and every field
  * classified across all frames: any JA-only field forces JA, beating any
  * explicit EN choice.
  */
-export function resolveLocale(requested: Locale, fieldTypes: Iterable<FieldType>): LocaleDecision {
+export function resolveLocale(requested: Locale, fields: Iterable<TypedField>): LocaleDecision {
   if (requested === 'ja') return { locale: 'ja' };
-  for (const fieldType of fieldTypes) {
-    if (JA_ONLY_FIELD_TYPES.has(fieldType)) {
-      return { locale: 'ja', upgrade: { from: requested, because: fieldType } };
+  for (const field of fields) {
+    if (needsJa(field)) {
+      return { locale: 'ja', upgrade: { from: requested, because: field.fieldType } };
     }
   }
   return { locale: requested };

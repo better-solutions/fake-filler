@@ -49,7 +49,7 @@ describe('MUI 9 + Ant Design 6', () => {
       ['rating', 'skipped', ''],
       ['antd-select', 'filled', 'Pro'],
       ['antd-select', 'filled', 'Pro'],
-      ['antd-select', 'generic', '北海道'],
+      ['antd-select', 'adjusted', '北海道'],
       ['cascader', 'skipped', ''],
     ]);
     expect(results.map((r) => r.key)).toEqual([

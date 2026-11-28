@@ -34,8 +34,21 @@ export function labelSources(el: HTMLElement): string[] {
         .join(' '),
     );
   }
-  sources.push(nearbyText(el));
+  sources.push(textBefore(el));
   return [...new Set(sources.filter(Boolean))];
+}
+
+/**
+ * The label a user sees next to the field itself: its `<label>` elements,
+ * else the text right before it. Attributes (aria-label, name, placeholder)
+ * are not visible labels.
+ */
+export function visibleLabelOf(el: HTMLElement): string {
+  if (isInput(el) || isTextArea(el) || isSelect(el)) {
+    const own = Array.from(el.labels ?? [], (label) => ownLabelText(label, el)).find(Boolean);
+    if (own !== undefined) return own;
+  }
+  return textBefore(el);
 }
 
 /** The text a user reads as the field's name: its strongest label source. */
@@ -90,11 +103,12 @@ function ownLabelText(label: HTMLLabelElement, control: HTMLElement): string {
 }
 
 /**
- * The text right before the control. Climbs out of wrappers that hold no other
- * control, so `<td>Email</td><td><input></td>` and `<dt>`/`<dd>` pairs work.
- * Stops at another control: text before that belongs to it.
+ * The text right before the control (or a container of controls). Climbs out
+ * of wrappers that hold no other control, so `<td>Email</td><td><input></td>`
+ * and `<dt>`/`<dd>` pairs work. Stops at another control: text before that
+ * belongs to it.
  */
-function nearbyText(el: HTMLElement): string {
+export function textBefore(el: HTMLElement): string {
   let node: Element = el;
   for (let depth = 0; depth <= MAX_CLIMB; depth++) {
     for (let sibling = node.previousSibling; sibling !== null; sibling = sibling.previousSibling) {

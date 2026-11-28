@@ -72,6 +72,8 @@ export function queryHTML(root: ParentNode, selector: string): HTMLElement | nul
 
 /** Whitespace-collapsed text content. */
 export function textOf(node: Node | null | undefined): string {
+  // A comment's textContent is its markup note, never text a user reads.
+  if (node?.nodeType === Node.COMMENT_NODE) return '';
   return node?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
 }
 

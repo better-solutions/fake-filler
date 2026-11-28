@@ -14,33 +14,86 @@ export type Pick = (count: number) => number;
 
 export const randomPick: Pick = (count) => Math.floor(Math.random() * count);
 
-/** Everything a driver needs besides the field itself. */
-export interface DriveContext {
+/** What a fill wants in one field. */
+export interface Wanted {
   /** The value the record wants in this field. */
   want: string;
+  /** Option labels that mean the same as `want` (JIS code, romaji, M/F…). */
+  synonyms?: readonly string[];
+  /** Options never picked at random (その他 for gender). */
+  avoid?: readonly string[];
+}
+
+/** Everything a driver needs besides the field itself. */
+export interface DriveContext extends Wanted {
   pick: Pick;
 }
 
 /**
- * Pick the item whose label matches `want` (exact, then substring, ignoring
- * case and spacing); else a random one, flagged as not matching.
+ * Pick the item whose labels match what is wanted, ignoring case, width and
+ * spacing. Tiers, first hit wins: `want`, then a synonym, each as the
+ * item's first label (its text) before any label (its value); the same number
+ * (`4` ↔ `04` ↔ `4月`); `want` inside a label, not inside a longer word or
+ * number. Else a random item (none that is avoided, when there is a choice),
+ * flagged as not matching.
  */
 export function chooseByLabel<T>(
   items: readonly T[],
   labelsOf: (item: T) => readonly string[],
-  want: string,
-  pick: Pick,
+  { want, synonyms = [], avoid = [], pick }: DriveContext,
 ): { item: T; matched: boolean } | undefined {
-  const target = normalize(want);
-  if (target !== '') {
-    const exact = items.find((item) => labelsOf(item).some((l) => normalize(l) === target));
-    if (exact !== undefined) return { item: exact, matched: true };
-    const partial = items.find((item) => labelsOf(item).some((l) => normalize(l).includes(target)));
-    if (partial !== undefined) return { item: partial, matched: true };
+  const labels = new Map(items.map((item) => [item, labelsOf(item).map(normalizeOption)]));
+  const find = (test: (labels: readonly string[]) => boolean): T | undefined =>
+    items.find((item) => test(labels.get(item) ?? []));
+  const target = normalizeOption(want);
+  const others = synonyms.map(normalizeOption).filter(Boolean);
+  const number = /^\d+$/.test(target) ? Number(target) : undefined;
+  const tiers: ((labels: readonly string[]) => boolean)[] =
+    target === ''
+      ? []
+      : [
+          (ls) => ls[0] === target,
+          (ls) => ls.includes(target),
+          (ls) => others.includes(ls[0] ?? ''),
+          (ls) => ls.some((l) => others.includes(l)),
+          (ls) => number !== undefined && ls.some((l) => numbersIn(l).includes(number)),
+          (ls) => ls.some((l) => containsWord(l, target)),
+        ];
+  for (const tier of tiers) {
+    const hit = find(tier);
+    if (hit !== undefined) return { item: hit, matched: true };
   }
   if (items.length === 0) return undefined;
-  const item = items[clampIndex(pick(items.length), items.length)];
+  const avoided = avoid.map(normalizeOption);
+  const allowed = items.filter(
+    (item) => !(labels.get(item) ?? []).some((l) => avoided.some((a) => containsWord(l, a))),
+  );
+  const pool = allowed.length > 0 ? allowed : items;
+  const item = pool[clampIndex(pick(pool.length), pool.length)];
   return item === undefined ? undefined : { item, matched: false };
+}
+
+function normalizeOption(text: string): string {
+  return normalize(text.normalize('NFKC'));
+}
+
+function numbersIn(label: string): number[] {
+  return Array.from(label.matchAll(/\d+/g), (m) => Number(m[0]));
+}
+
+/** `target` inside `label`, not as part of a longer ASCII word or number ("male" ⊄ "female"). */
+function containsWord(label: string, target: string): boolean {
+  const alnum = /[a-z0-9]/;
+  for (let at = label.indexOf(target); at !== -1; at = label.indexOf(target, at + 1)) {
+    const before = label.charAt(at - 1);
+    const after = label.charAt(at + target.length);
+    const edgeOk = (edge: string, inner: string): boolean =>
+      !(alnum.test(edge) && alnum.test(inner));
+    if (edgeOk(before, target.charAt(0)) && edgeOk(after, target.charAt(target.length - 1))) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function clampIndex(index: number, count: number): number {
@@ -48,3 +101,10 @@ function clampIndex(index: number, count: number): number {
 }
 
 export const NO_MATCH_REASON = 'no option matched the wanted value; picked one at random';
+
+/** A driver's result once it knows whether its pick matched what was wanted. */
+export function picked(value: string, matched: boolean): DriverResult {
+  return matched
+    ? { outcome: 'filled', value }
+    : { outcome: 'adjusted', value, reason: NO_MATCH_REASON };
+}

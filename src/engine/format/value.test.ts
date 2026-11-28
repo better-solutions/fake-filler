@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Classification, FieldType, FormatHints } from '../../shared/field-type';
 import { TEST_JA_RECORD, TEST_RECORD, withoutBuilding } from '../../shared/test-record';
-import { passwordFrom, valueFor, type Control } from './value';
+import { choiceFor, passwordFrom, valueFor, type Control } from './value';
 
 const text = (inputType = 'text'): Control => ({ kind: 'text', inputType });
 const choice: Control = { kind: 'choice' };
@@ -154,6 +154,182 @@ describe('valueFor — JA record', () => {
 
   it('has no value for an unclassified field', () => {
     expect(valueFor(TEST_JA_RECORD, as('generic'), text())).toBeUndefined();
+  });
+});
+
+describe('valueFor — split groups', () => {
+  const slice = (index: number, of: number): Partial<Classification> => ({ part: { index, of } });
+
+  it('slices zip 3+4 and a 3-part phone from the canonical value', () => {
+    expect(valueFor(TEST_JA_RECORD, as('zip', slice(0, 2)), text())).toBe('100');
+    expect(valueFor(TEST_JA_RECORD, as('zip', slice(1, 2)), text())).toBe('0005');
+    expect(valueFor(TEST_JA_RECORD, as('phone', slice(0, 3)), text())).toBe('090');
+    expect(valueFor(TEST_JA_RECORD, as('phone', slice(1, 3)), text())).toBe('1234');
+    expect(valueFor(TEST_JA_RECORD, as('phone', slice(2, 3)), text())).toBe('5678');
+    expect(valueFor(TEST_RECORD, as('phone', slice(2, 3)), text())).toBe('0142');
+  });
+
+  it('keeps the tail together when the group has fewer parts than the value', () => {
+    expect(valueFor(TEST_JA_RECORD, as('phone', slice(0, 2)), text())).toBe('090');
+    expect(valueFor(TEST_JA_RECORD, as('phone', slice(1, 2)), text())).toBe('12345678');
+  });
+
+  it('has nothing for a part the value does not have', () => {
+    expect(valueFor(TEST_RECORD, as('zip', slice(1, 2)), text())).toBeUndefined();
+  });
+
+  it('slices names in the locale order of the full name: 姓/名 in JA, given/family in EN', () => {
+    expect(valueFor(TEST_JA_RECORD, as('fullName', slice(0, 2)), text())).toBe('佐藤');
+    expect(valueFor(TEST_JA_RECORD, as('fullName', slice(1, 2)), text())).toBe('優太');
+    expect(valueFor(TEST_JA_RECORD, as('kanaFull', slice(0, 2)), text())).toBe('サトウ');
+    expect(
+      valueFor(
+        TEST_JA_RECORD,
+        as('kanaFull', { ...slice(1, 2), ...hints({ script: 'hiragana' }) }),
+        text(),
+      ),
+    ).toBe('ゆうた');
+    expect(valueFor(TEST_RECORD, as('fullName', slice(0, 2)), text())).toBe('Jane');
+    expect(valueFor(TEST_RECORD, as('fullName', slice(1, 2)), text())).toBe('Doe');
+  });
+
+  it('joins the full name with a full-width space in JA and as "Given Family" in EN', () => {
+    expect(valueFor(TEST_JA_RECORD, as('fullName'), text())).toBe('佐藤\u3000優太');
+    expect(valueFor(TEST_RECORD, as('fullName'), text())).toBe('Jane Doe');
+  });
+});
+
+describe('valueFor — phone line', () => {
+  const landline = hints({ phoneLine: 'landline' });
+
+  it('gives a landline field the landline and anything else the mobile', () => {
+    expect(valueFor(TEST_JA_RECORD, as('phone', landline), text('tel'))).toBe('03-3123-4567');
+    expect(valueFor(TEST_JA_RECORD, as('phone', hints({ phoneLine: 'mobile' })), text())).toBe(
+      '090-1234-5678',
+    );
+    expect(
+      valueFor(TEST_JA_RECORD, as('phone', { ...landline, part: { index: 0, of: 3 } }), text()),
+    ).toBe('03');
+  });
+
+  it('has one phone in EN', () => {
+    expect(valueFor(TEST_RECORD, as('phone', landline), text())).toBe('415-555-0142');
+  });
+});
+
+describe('valueFor — sibling-aware address lines', () => {
+  const street = (record: typeof TEST_RECORD | typeof TEST_JA_RECORD, siblings: FieldType[]) =>
+    valueFor(record, as('street'), text(), new Set(siblings));
+
+  it('puts every part no sibling takes into the JA street line', () => {
+    expect(street(TEST_JA_RECORD, ['zip', 'street'])).toBe(
+      '東京都千代田区丸の内1丁目2-3\u3000サンハイツ 203',
+    );
+    expect(street(TEST_JA_RECORD, ['prefecture', 'street', 'building'])).toBe(
+      '千代田区丸の内1丁目2-3',
+    );
+    expect(street(TEST_JA_RECORD, ['state', 'city', 'street'])).toBe(
+      '丸の内1丁目2-3\u3000サンハイツ 203',
+    );
+    expect(street(TEST_JA_RECORD, ['prefecture', 'city', 'street', 'building'])).toBe(
+      '丸の内1丁目2-3',
+    );
+    expect(street(withoutBuilding(TEST_JA_RECORD), ['street'])).toBe(
+      '東京都千代田区丸の内1丁目2-3',
+    );
+  });
+
+  it('lets the JA city line take the street parts when there is no street field', () => {
+    expect(
+      valueFor(
+        TEST_JA_RECORD,
+        as('city'),
+        text(),
+        new Set<FieldType>(['prefecture', 'city', 'building']),
+      ),
+    ).toBe('千代田区丸の内1丁目2-3');
+    expect(
+      valueFor(
+        TEST_JA_RECORD,
+        as('city'),
+        text(),
+        new Set<FieldType>(['prefecture', 'city', 'street']),
+      ),
+    ).toBe('千代田区');
+  });
+
+  it('never repeats a part a sibling holds in the other address fields', () => {
+    const all = new Set<FieldType>(['street']);
+    expect(valueFor(TEST_JA_RECORD, as('prefecture'), text(), all)).toBe('東京都');
+    expect(valueFor(TEST_JA_RECORD, as('building'), text(), all)).toBe('サンハイツ 203');
+  });
+
+  it('appends what no sibling takes to the EN address line 1', () => {
+    expect(street(TEST_RECORD, ['street', 'building', 'city', 'state', 'zip'])).toBe(
+      '500 Market St',
+    );
+    expect(street(TEST_RECORD, ['street', 'city', 'state'])).toBe('500 Market St, Suite 210');
+    expect(street(TEST_RECORD, ['street', 'zip'])).toBe(
+      '500 Market St, Suite 210, San Francisco, CA',
+    );
+  });
+
+  it('keeps each line to its own parts when the siblings are unknown', () => {
+    expect(valueFor(TEST_JA_RECORD, as('street'), text())).toBe('丸の内1丁目2-3');
+  });
+});
+
+describe('choiceFor', () => {
+  it('accepts the prefecture by JIS code, short name and romaji', () => {
+    const { synonyms } = choiceFor(TEST_JA_RECORD, as('prefecture'));
+    expect(synonyms).toEqual(
+      expect.arrayContaining(['東京', '13', '013', 'JP-13', 'Tokyo', 'Tokyo-to']),
+    );
+  });
+
+  it('accepts Hokkaido without a suffix and Osaka as -fu', () => {
+    const hokkaido = {
+      ...TEST_JA_RECORD,
+      address: { ...TEST_JA_RECORD.address, prefecture: '北海道', prefectureCode: 1 },
+    };
+    expect(choiceFor(hokkaido, as('prefecture')).synonyms).toEqual(
+      expect.arrayContaining(['北海道', '1', '01', 'Hokkaido']),
+    );
+    const osaka = {
+      ...TEST_JA_RECORD,
+      address: { ...TEST_JA_RECORD.address, prefecture: '大阪府', prefectureCode: 27 },
+    };
+    expect(choiceFor(osaka, as('state')).synonyms).toEqual(
+      expect.arrayContaining(['大阪', 'Osaka-fu']),
+    );
+  });
+
+  it('accepts the US state by its code', () => {
+    expect(choiceFor(TEST_RECORD, as('state')).synonyms).toContain('CA');
+  });
+
+  it('accepts the country by its English, Japanese and ISO names', () => {
+    expect(choiceFor(TEST_JA_RECORD, as('country')).synonyms).toEqual(
+      expect.arrayContaining(['Japan', 'JP', 'JPN']),
+    );
+    expect(choiceFor(TEST_RECORD, as('country')).synonyms).toEqual(
+      expect.arrayContaining(['USA', 'US', 'United States of America', 'アメリカ']),
+    );
+  });
+
+  it('accepts gender synonyms and never picks a third value at random', () => {
+    const male = choiceFor(TEST_JA_RECORD, as('gender'));
+    expect(male.synonyms).toEqual(expect.arrayContaining(['男', 'Male', 'M', '1']));
+    expect(male.synonyms).not.toContain('女');
+    expect(male.avoid).toEqual(expect.arrayContaining(['その他', 'Other']));
+    expect(choiceFor(TEST_RECORD, as('gender')).synonyms).toEqual(
+      expect.arrayContaining(['女性', 'F', '2']),
+    );
+  });
+
+  it('has nothing extra for other field types', () => {
+    expect(choiceFor(TEST_RECORD, as('email'))).toEqual({ synonyms: [], avoid: [] });
+    expect(choiceFor(TEST_JA_RECORD, as('city'))).toEqual({ synonyms: [], avoid: [] });
   });
 });
 

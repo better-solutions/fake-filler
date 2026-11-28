@@ -1,11 +1,13 @@
 <script lang="ts">
   import { browser } from 'wxt/browser';
+  import { describePart } from '../../src/shared/field-type';
   import { describeLocale } from '../../src/shared/locale';
   import { tabIdFromSearch } from '../../src/shared/popup-tab';
   import type { FieldOutcome, FillReport } from '../../src/shared/report';
 
   const OUTCOME_CLASS: Record<FieldOutcome, string> = {
     filled: 'text-emerald-700',
+    adjusted: 'text-sky-700',
     generic: 'text-amber-700',
     skipped: 'text-slate-500',
     failed: 'text-red-700',
@@ -103,7 +105,9 @@
                 </span>
                 <span class="block truncate text-xs text-slate-500">
                   <span data-testid="field-type">
-                    {field.fieldType}{field.part === undefined ? '' : `.${field.part}`}
+                    {field.fieldType}{field.part === undefined
+                      ? ''
+                      : `.${describePart(field.part)}`}
                   </span>
                   · <span data-testid="field-decided-by">{field.decidedBy}</span>
                 </span>

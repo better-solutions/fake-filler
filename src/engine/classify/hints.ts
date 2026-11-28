@@ -1,6 +1,8 @@
 import type { FormatHints } from '../../shared/field-type';
 
 const DATE_PATTERN = /\b(yyyy|mm|dd)([/.-])(yyyy|mm|dd)\2(yyyy|mm|dd)\b/;
+const LANDLINE = /自宅|固定|\b(?:home|landline)\b/;
+const MOBILE = /携帯|\b(?:mobile|cell)\b/;
 const NO_HYPHEN = /ハイフン(?:なし|無し|不要|を?除く)|\b(?:no|without) (?:hyphens?|dashes?)\b/;
 
 /**
@@ -16,6 +18,8 @@ export function formatHintsOf(texts: readonly string[]): FormatHints {
   if (text.includes('全角')) hints.width = 'full';
   else if (text.includes('半角')) hints.width = 'half';
   if (NO_HYPHEN.test(text)) hints.noHyphen = true;
+  if (MOBILE.test(text)) hints.phoneLine = 'mobile';
+  else if (LANDLINE.test(text)) hints.phoneLine = 'landline';
   const date = DATE_PATTERN.exec(text);
   if (date !== null) hints.datePattern = date[0];
   return hints;

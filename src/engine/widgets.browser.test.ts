@@ -31,7 +31,7 @@ describe('generic ARIA combobox driver', () => {
     expect(document.querySelector('[role=listbox]')).toBeNull();
   });
 
-  it('picks a random option, flagged generic, when nothing matches', async () => {
+  it('picks a random option, reported adjusted, when nothing matches', async () => {
     let value: readonly string[] = [];
     mountAriaCombobox(mount(''), { id: 'plan', label: 'Plan', items: PLANS }, (v) => (value = v));
 
@@ -42,7 +42,7 @@ describe('generic ARIA combobox driver', () => {
     );
 
     expect(value).toEqual(['Enterprise']);
-    expect(result).toMatchObject({ outcome: 'generic', value: 'Enterprise' });
+    expect(result).toMatchObject({ outcome: 'adjusted', value: 'Enterprise' });
   });
 
   it('clears a multi-select and leaves exactly one option, popup closed', async () => {

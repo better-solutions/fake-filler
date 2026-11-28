@@ -9,7 +9,7 @@ import {
   textOf,
   waitFor,
 } from './dom';
-import { chooseByLabel, NO_MATCH_REASON, type DriveContext, type DriverResult } from './outcome';
+import { chooseByLabel, picked, type DriveContext, type DriverResult } from './outcome';
 
 /** How long an empty select is given to load its options (e.g. country → prefecture). */
 export const EMPTY_SELECT_WAIT_MS = 2000;
@@ -84,9 +84,10 @@ export async function fillCheckbox(el: HTMLInputElement, want: boolean): Promise
 /** Check the radio matching `want` by value or label, else a random one. */
 export async function fillRadioGroup(
   group: readonly HTMLInputElement[],
-  { want, pick }: DriveContext,
+  ctx: DriveContext,
 ): Promise<DriverResult> {
-  const choice = chooseByLabel(group, radioLabels, want, pick);
+  const { want } = ctx;
+  const choice = chooseByLabel(group, radioLabels, ctx);
   if (choice === undefined) return { outcome: 'failed', value: want, reason: 'empty radio group' };
   const radio = choice.item;
   focus(radio);
@@ -95,9 +96,7 @@ export async function fillRadioGroup(
   await settle();
   const value = radioLabels(radio)[0] ?? radio.value;
   if (!radio.checked) return { outcome: 'failed', value, reason: 'radio did not stay checked' };
-  return choice.matched
-    ? { outcome: 'filled', value }
-    : { outcome: 'generic', value, reason: NO_MATCH_REASON };
+  return picked(value, choice.matched);
 }
 
 function radioLabels(radio: HTMLInputElement): string[] {
@@ -117,9 +116,10 @@ function selectableOptions(select: HTMLSelectElement): HTMLOptionElement[] {
  */
 export async function fillSelect(
   select: HTMLSelectElement,
-  { want, pick }: DriveContext,
+  ctx: DriveContext,
   emptyWaitMs = EMPTY_SELECT_WAIT_MS,
 ): Promise<DriverResult> {
+  const { want } = ctx;
   const options = await waitFor(() => {
     const found = selectableOptions(select);
     return found.length > 0 ? found : undefined;
@@ -127,7 +127,7 @@ export async function fillSelect(
   if (options === undefined)
     return { outcome: 'failed', value: want, reason: 'select has no options' };
 
-  const choice = chooseByLabel(options, (o) => [textOf(o), o.value], want, pick);
+  const choice = chooseByLabel(options, (o) => [textOf(o), o.value], ctx);
   if (choice === undefined)
     return { outcome: 'failed', value: want, reason: 'select has no options' };
   const option = choice.item;
@@ -147,7 +147,5 @@ export async function fillSelect(
   if (selected.length !== 1 || selected[0] !== option) {
     return { outcome: 'failed', value, reason: 'page reverted the selection' };
   }
-  return choice.matched
-    ? { outcome: 'filled', value }
-    : { outcome: 'generic', value, reason: NO_MATCH_REASON };
+  return picked(value, choice.matched);
 }

@@ -25,6 +25,13 @@ describe('labelSources', () => {
     expect(labelSources(input(host))).toEqual(['Company:']);
   });
 
+  it('never reads an HTML comment as a label', () => {
+    const host = mount(
+      `<table><tr><th>City</th><!-- note --><td><!-- x --><input></td></tr></table>`,
+    );
+    expect(labelOf(input(host))).toBe('City');
+  });
+
   it('climbs out of a wrapper holding only this control', () => {
     const host = mount(`<div><span>City</span><div><span class="wrap"><input></span></div></div>`);
     expect(labelOf(input(host))).toBe('City');

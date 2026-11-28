@@ -11,7 +11,7 @@ import {
   textOf,
   waitFor,
 } from '../dom';
-import { chooseByLabel, NO_MATCH_REASON, type DriveContext, type DriverResult } from '../outcome';
+import { chooseByLabel, picked, type DriveContext, type DriverResult } from '../outcome';
 
 /** How long a popup is given to show its options after opening or filtering. */
 export const OPTIONS_WAIT_MS = 1500;
@@ -47,10 +47,8 @@ export interface ListboxPlan {
  * close the popup and verify the widget shows the pick. A multi-select is
  * cleared first and ends up with exactly that one option.
  */
-export async function pickFromListbox(
-  plan: ListboxPlan,
-  { want, pick }: DriveContext,
-): Promise<DriverResult> {
+export async function pickFromListbox(plan: ListboxPlan, ctx: DriveContext): Promise<DriverResult> {
+  const { want } = ctx;
   if (plan.clear) {
     await plan.clear();
     await settle();
@@ -69,7 +67,7 @@ export async function pickFromListbox(
     options = plan.options().length > 0 ? plan.options() : ((await open(plan)) ?? []);
   }
 
-  const choice = chooseByLabel(options, optionLabels, want, pick);
+  const choice = chooseByLabel(options, optionLabels, ctx);
   if (choice === undefined)
     return { outcome: 'failed', value: want, reason: 'no options appeared' };
   const label = optionLabels(choice.item)[0] ?? '';
@@ -84,9 +82,7 @@ export async function pickFromListbox(
       reason: `widget does not show "${label}" after the click`,
     };
   }
-  return choice.matched
-    ? { outcome: 'filled', value: label }
-    : { outcome: 'generic', value: label, reason: NO_MATCH_REASON };
+  return picked(label, choice.matched);
 }
 
 async function open(plan: ListboxPlan): Promise<HTMLElement[] | undefined> {

@@ -202,7 +202,7 @@ describe('fillFrame — checkbox, radio, select', () => {
     ]);
   });
 
-  it('treats a radio group as one field and flags a random pick as generic', async () => {
+  it('treats a radio group as one field and reports a random pick as adjusted', async () => {
     const host = mount(`
       <form>
         <fieldset><legend>Gender</legend>
@@ -220,7 +220,7 @@ describe('fillFrame — checkbox, radio, select', () => {
         key: 'gender',
         label: 'Gender',
         value: 'Female',
-        outcome: 'generic',
+        outcome: 'adjusted',
         driver: 'radio',
         fieldType: 'gender',
         decidedBy: 'label',
@@ -272,7 +272,7 @@ describe('fillFrame — checkbox, radio, select', () => {
     const [result] = await fill(() => 1);
 
     expect(el(host, '#s', HTMLSelectElement).value).toBe('b');
-    expect(result).toMatchObject({ outcome: 'generic', value: 'B' });
+    expect(result).toMatchObject({ outcome: 'adjusted', value: 'B' });
   });
 
   it('clears a multiple select, then selects exactly one option', async () => {
@@ -284,7 +284,7 @@ describe('fillFrame — checkbox, radio, select', () => {
 
     const selected = Array.from(el(host, '#m', HTMLSelectElement).selectedOptions, (o) => o.value);
     expect(selected).toEqual(['c']);
-    expect(result).toMatchObject({ outcome: 'generic', value: 'C' });
+    expect(result).toMatchObject({ outcome: 'adjusted', value: 'C' });
   });
 
   it('waits for a dependent select to load its options', async () => {
@@ -297,7 +297,7 @@ describe('fillFrame — checkbox, radio, select', () => {
     const [result] = await fill();
 
     expect(select.value).toBe('tokyo');
-    expect(result).toMatchObject({ outcome: 'generic', value: 'Tokyo' });
+    expect(result).toMatchObject({ outcome: 'adjusted', value: 'Tokyo' });
   });
 });
 
@@ -476,7 +476,11 @@ describe('classifyFrame', () => {
         <label>好きな色 <input name="iro"></label>
       </form>
     `);
-    expect(classifyFrame(document)).toEqual(['email', 'kanaFamily', 'generic']);
+    expect(classifyFrame(document)).toEqual([
+      { fieldType: 'email' },
+      { fieldType: 'kanaFamily' },
+      { fieldType: 'generic' },
+    ]);
   });
 });
 
@@ -495,7 +499,10 @@ describe('fillFrame — JA record', () => {
 
     expect(el(host, '[name=sei]', HTMLInputElement).value).toBe('佐藤');
     expect(el(host, '[name=furigana]', HTMLInputElement).value).toBe('さとう　ゆうた');
-    expect(el(host, '[name=address1]', HTMLInputElement).value).toBe('丸の内1丁目2-3');
+    // No sibling holds the prefecture, city or building, so 住所 holds them all.
+    expect(el(host, '[name=address1]', HTMLInputElement).value).toBe(
+      '東京都千代田区丸の内1丁目2-3\u3000サンハイツ 203',
+    );
     expect(el(host, '[name=iro]', HTMLInputElement).value).toBe('テスト');
     expect(results.map((r) => [r.fieldType, r.outcome])).toEqual([
       ['familyName', 'filled'],

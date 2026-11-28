@@ -7,12 +7,19 @@ import { SeedSchema } from './record';
  * How one field came out of a fill.
  * - `filled`: the wanted value is in the field and the page kept it.
  * - `generic`: the field was filled, but with a value of the engine's choosing:
- *   no signal classified it, the record holds nothing for its type, or no
- *   option matched the wanted value so a random one was picked.
+ *   no signal classified it, or the record holds nothing for its type.
+ * - `adjusted`: the field was filled, but not with exactly the wanted value:
+ *   no option matched it, so a fallback option was picked.
  * - `failed`: every strategy ran and the page did not end up holding a value.
  * - `skipped`: the field was left alone on purpose; `reason` says why.
  */
-export const FieldOutcomeSchema = v.picklist(['filled', 'generic', 'failed', 'skipped']);
+export const FieldOutcomeSchema = v.picklist([
+  'filled',
+  'adjusted',
+  'generic',
+  'failed',
+  'skipped',
+]);
 export type FieldOutcome = v.InferOutput<typeof FieldOutcomeSchema>;
 
 /** One field's line in the fill report. */

@@ -18,7 +18,7 @@ export default defineUnlistedScript(() => {
     const request = parseEngineRequest(message);
     if (request === undefined) return false;
     if (request.type === 'classify-frame') {
-      const result: ClassifyFrameResult = { fieldTypes: classifyFrame(document) };
+      const result: ClassifyFrameResult = { fields: classifyFrame(document) };
       sendResponse(result);
       return false;
     }

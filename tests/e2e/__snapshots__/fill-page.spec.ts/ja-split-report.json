@@ -1,0 +1,175 @@
+{
+  "page": "/ja-split.html",
+  "seed": 20261128,
+  "locale": {
+    "locale": "ja",
+    "upgrade": {
+      "from": "en",
+      "because": "zip"
+    }
+  },
+  "fields": [
+    {
+      "key": "name1",
+      "fieldType": "fullName",
+      "part": {
+        "index": 0,
+        "of": 2
+      },
+      "decidedBy": "name",
+      "outcome": "filled",
+      "value": "上村"
+    },
+    {
+      "key": "name2",
+      "fieldType": "fullName",
+      "part": {
+        "index": 1,
+        "of": 2
+      },
+      "decidedBy": "name",
+      "outcome": "filled",
+      "value": "夏帆"
+    },
+    {
+      "key": "zip1",
+      "fieldType": "zip",
+      "part": {
+        "index": 0,
+        "of": 2
+      },
+      "decidedBy": "label",
+      "outcome": "filled",
+      "value": "767"
+    },
+    {
+      "key": "zip2",
+      "fieldType": "zip",
+      "part": {
+        "index": 1,
+        "of": 2
+      },
+      "decidedBy": "name",
+      "outcome": "filled",
+      "value": "0004"
+    },
+    {
+      "key": "pref",
+      "fieldType": "prefecture",
+      "decidedBy": "label",
+      "outcome": "filled",
+      "value": "香川"
+    },
+    {
+      "key": "address",
+      "fieldType": "street",
+      "decidedBy": "label",
+      "outcome": "filled",
+      "value": "三豊市高瀬町比地11-17　セントラルメゾン 710"
+    },
+    {
+      "key": "tel1",
+      "fieldType": "phone",
+      "part": {
+        "index": 0,
+        "of": 3
+      },
+      "decidedBy": "type",
+      "outcome": "filled",
+      "value": "070"
+    },
+    {
+      "key": "tel2",
+      "fieldType": "phone",
+      "part": {
+        "index": 1,
+        "of": 3
+      },
+      "decidedBy": "type",
+      "outcome": "filled",
+      "value": "2617"
+    },
+    {
+      "key": "tel3",
+      "fieldType": "phone",
+      "part": {
+        "index": 2,
+        "of": 3
+      },
+      "decidedBy": "type",
+      "outcome": "filled",
+      "value": "2736"
+    },
+    {
+      "key": "home1",
+      "fieldType": "phone",
+      "part": {
+        "index": 0,
+        "of": 3
+      },
+      "decidedBy": "type",
+      "outcome": "filled",
+      "value": "087"
+    },
+    {
+      "key": "home2",
+      "fieldType": "phone",
+      "part": {
+        "index": 1,
+        "of": 3
+      },
+      "decidedBy": "type",
+      "outcome": "filled",
+      "value": "607"
+    },
+    {
+      "key": "home3",
+      "fieldType": "phone",
+      "part": {
+        "index": 2,
+        "of": 3
+      },
+      "decidedBy": "type",
+      "outcome": "filled",
+      "value": "7078"
+    },
+    {
+      "key": "birth_y",
+      "fieldType": "birthdate",
+      "part": "year",
+      "decidedBy": "label",
+      "outcome": "filled",
+      "value": "1994"
+    },
+    {
+      "key": "birth_m",
+      "fieldType": "birthdate",
+      "part": "month",
+      "decidedBy": "label",
+      "outcome": "filled",
+      "value": "5"
+    },
+    {
+      "key": "birth_d",
+      "fieldType": "birthdate",
+      "part": "day",
+      "decidedBy": "label",
+      "outcome": "filled",
+      "value": "3"
+    },
+    {
+      "key": "sex",
+      "fieldType": "gender",
+      "decidedBy": "label",
+      "outcome": "filled",
+      "value": "女"
+    },
+    {
+      "key": "country",
+      "fieldType": "country",
+      "decidedBy": "label",
+      "outcome": "filled",
+      "value": "Japan"
+    }
+  ]
+}

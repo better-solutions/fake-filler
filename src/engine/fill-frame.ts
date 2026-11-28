@@ -1,12 +1,18 @@
-import type { FieldType } from '../shared/field-type';
+import type { FieldType, TypedField } from '../shared/field-type';
 import type { Locale } from '../shared/locale';
 import type { PersonRecord } from '../shared/record';
 import type { FieldResult } from '../shared/report';
 import { detectFields, driverOf, type Field, type Target } from './detect';
-import { escape } from './dom';
+import { escape, isInput } from './dom';
 import { fillCheckbox, fillRadioGroup, fillSelect, fillText } from './native';
-import { randomPick, type DriveContext, type DriverResult, type Pick } from './outcome';
-import { valueFor, type Control } from './format/value';
+import {
+  randomPick,
+  type DriveContext,
+  type DriverResult,
+  type Pick,
+  type Wanted,
+} from './outcome';
+import { choiceFor, valueFor, type Control } from './format/value';
 import { placeholderFor } from './placeholder';
 import type { WidgetAdapter } from './widgets/adapters';
 import { fillGenericCombobox } from './widgets/generic-aria';
@@ -25,14 +31,16 @@ export const GENERIC_TEXT = { en: 'Lorem ipsum', ja: 'テスト' } as const sati
 >;
 
 /**
- * The type of every field in this frame that a fill would touch (skipped
- * fields left out), in document order. The SW resolves the fill's locale
- * from these before it builds the person record.
+ * The type (and split part) of every field in this frame that a fill would
+ * touch (skipped fields left out), in document order. The SW resolves the
+ * fill's locale from these before it builds the person record.
  */
-export function classifyFrame(doc: Document): FieldType[] {
+export function classifyFrame(doc: Document): TypedField[] {
   return detectFields(doc)
     .filter((field) => field.skip === undefined)
-    .map((field) => field.classification.fieldType);
+    .map(({ classification: { fieldType, part } }) =>
+      part === undefined ? { fieldType } : { fieldType, part },
+    );
 }
 
 /**
@@ -40,19 +48,55 @@ export function classifyFrame(doc: Document): FieldType[] {
  * time in document order, and report what happened to each. Never submits.
  */
 export function fillFrame(doc: Document, { record, pick }: FillOptions): Promise<FieldResult[]> {
+  let siblings: SiblingTypes | undefined;
   return fillFields(
     doc,
-    (field) => valueFor(record, field.classification, controlOf(field.target)),
+    (field, fields) => {
+      siblings ??= new SiblingTypes(fields);
+      const control = controlOf(field.target);
+      const want = valueFor(record, field.classification, control, siblings.of(field));
+      if (want === undefined || control.kind !== 'choice') return want;
+      return { want, ...choiceFor(record, field.classification) };
+    },
     pick,
     GENERIC_TEXT[record.locale],
   );
 }
 
 /**
- * What a fill wants in one field; `undefined` when it has nothing for it,
- * and the field is filled generically.
+ * The field types in each fill scope — the field's `<form>`, else the
+ * document — so an address line knows which parts its siblings hold. Skipped
+ * fields count (a readonly prefecture the page fills from the zip still
+ * holds it); hidden inputs do not.
  */
-export type WantOf = (field: Field) => string | undefined;
+class SiblingTypes {
+  readonly #byScope = new Map<Node, Set<FieldType>>();
+
+  constructor(fields: readonly Field[]) {
+    for (const field of fields) {
+      if (isInput(field.el) && field.el.type === 'hidden') continue;
+      const scope = scopeOf(field);
+      const types = this.#byScope.get(scope) ?? new Set<FieldType>();
+      types.add(field.classification.fieldType);
+      this.#byScope.set(scope, types);
+    }
+  }
+
+  of(field: Field): ReadonlySet<FieldType> {
+    return this.#byScope.get(scopeOf(field)) ?? new Set();
+  }
+}
+
+function scopeOf(field: Field): Node {
+  return field.el.closest('form') ?? field.el.getRootNode();
+}
+
+/**
+ * What a fill wants in one field: a value, or a value with option synonyms
+ * for a choice control; `undefined` when it has nothing for it, and the
+ * field is filled generically.
+ */
+export type WantOf = (field: Field, fields: readonly Field[]) => string | Wanted | undefined;
 
 /** Fill every detected field with what `wantOf` asks for. */
 export async function fillFields(
@@ -62,15 +106,16 @@ export async function fillFields(
   genericText: string = GENERIC_TEXT.en,
 ): Promise<FieldResult[]> {
   const results: FieldResult[] = [];
-  for (const field of detectFields(doc)) {
-    results.push(await fillField(field, wantOf, pick, genericText));
+  const fields = detectFields(doc);
+  for (const field of fields) {
+    results.push(await fillField(field, (f) => wantOf(f, fields), pick, genericText));
   }
   return results;
 }
 
 async function fillField(
   field: Field,
-  wantOf: WantOf,
+  wantOf: (field: Field) => string | Wanted | undefined,
   pick: Pick,
   genericText: string,
 ): Promise<FieldResult> {
@@ -86,11 +131,12 @@ async function fillField(
   if (field.skip !== undefined) {
     return { ...head, value: '', outcome: 'skipped', reason: field.skip };
   }
-  const want = wantOf(field);
+  const asked = wantOf(field);
+  const wanted: Wanted | undefined = typeof asked === 'string' ? { want: asked } : asked;
   try {
-    const generic = want === undefined ? genericText : undefined;
-    const result = await drive(field.target, { want: want ?? '', pick }, generic);
-    return { ...head, ...(want === undefined ? asGeneric(result, fieldType) : result) };
+    const generic = wanted === undefined ? genericText : undefined;
+    const result = await drive(field.target, { want: '', ...wanted, pick }, generic);
+    return { ...head, ...(wanted === undefined ? asGeneric(result, fieldType) : result) };
   } catch (error) {
     return { ...head, outcome: 'failed', value: '', reason: `threw: ${String(error)}` };
   }

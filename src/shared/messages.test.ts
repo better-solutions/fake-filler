@@ -17,13 +17,23 @@ describe('engine requests', () => {
 });
 
 describe('classify-frame result', () => {
-  it('accepts the field types the frame holds', () => {
-    const result = { fieldTypes: ['kanaFamily', 'email', 'generic'] };
+  it('accepts the field types (and split parts) the frame holds', () => {
+    const result = {
+      fields: [
+        { fieldType: 'kanaFamily' },
+        { fieldType: 'zip', part: { index: 0, of: 2 } },
+        { fieldType: 'birthdate', part: 'year' },
+        { fieldType: 'generic' },
+      ],
+    };
     expect(parseClassifyFrameResult(result)).toEqual(result);
   });
 
-  it('rejects an unknown field type', () => {
-    expect(parseClassifyFrameResult({ fieldTypes: ['iban'] })).toBeUndefined();
+  it('rejects an unknown field type or a malformed part', () => {
+    expect(parseClassifyFrameResult({ fields: [{ fieldType: 'iban' }] })).toBeUndefined();
+    expect(
+      parseClassifyFrameResult({ fields: [{ fieldType: 'zip', part: { index: 0, of: 1 } }] }),
+    ).toBeUndefined();
   });
 });
 

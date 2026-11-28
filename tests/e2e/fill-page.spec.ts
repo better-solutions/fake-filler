@@ -196,6 +196,57 @@ test('"Fill page" upgrades a JA signup form to JA and fills one consistent ident
   );
 });
 
+test('"Fill page" fills split fields and option tables on a JA form from one person', async ({
+  context,
+  serviceWorker,
+  extensionId,
+}) => {
+  const page = await context.newPage();
+  const url = `${APP_ORIGIN}/ja-split.html`;
+  await page.goto(url);
+  const tabId = await tabIdOf(serviceWorker, url);
+
+  const report = await fillVia(serviceWorker, tabId);
+  const record = asJa(await storedRecord(serviceWorker, tabId));
+
+  // No kana field: the 〒 split zip alone forces JA.
+  expect(report.locale).toEqual({ locale: 'ja', upgrade: { from: 'en', because: 'zip' } });
+  expect(JSON.stringify(normalizeReport(report), null, 2)).toMatchSnapshot('ja-split-report.json');
+
+  const { name, address, birthdate } = record;
+  const [zip1, zip2] = address.zip.split('-');
+  const [tel1, tel2, tel3] = record.phone.split('-');
+  const [home1, home2, home3] = record.landline.split('-');
+  const [year, month, day] = birthdate.split('-');
+  // No city or building field: 住所 holds them, but not the prefecture its sibling select holds.
+  const street = `${address.city}${address.town}${address.block}`;
+  expect(await readState(page)).toEqual({
+    name1: name.family,
+    name2: name.given,
+    zip1,
+    zip2,
+    pref: String(address.prefectureCode).padStart(2, '0'),
+    address: address.building === undefined ? street : `${street}\u3000${address.building}`,
+    tel1,
+    tel2,
+    tel3,
+    home1,
+    home2,
+    home3,
+    birth_y: year,
+    birth_m: month,
+    birth_d: day,
+    sex: record.gender === 'male' ? '1' : '2',
+    country: 'JP',
+    submits: 0,
+  });
+  expect(report.fields.every((f) => f.outcome === 'filled')).toBe(true);
+
+  const popup = await context.newPage();
+  await popup.goto(`chrome-extension://${extensionId}/popup.html?tabId=${String(tabId)}`);
+  await expect(popup.getByTestId('field-type').first()).toHaveText('fullName.1/2');
+});
+
 test('popup says there is no fill yet for an untouched tab', async ({ context, extensionId }) => {
   const popup = await context.newPage();
   await popup.goto(`chrome-extension://${extensionId}/popup.html?tabId=999999`);

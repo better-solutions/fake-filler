@@ -34,7 +34,7 @@ export async function fillPage(tabId: number, options: FillPageOptions = {}): Pr
     await browser.tabs.sendMessage(tabId, classifyRequest, { frameId: TOP_FRAME_ID }),
   );
   if (classified === undefined) throw malformed(tabId);
-  const decision = resolveLocale(DEFAULT_LOCALE, classified.fieldTypes);
+  const decision = resolveLocale(DEFAULT_LOCALE, classified.fields);
   const record = generate({ ...options, locale: decision.locale });
 
   const request: FillFrameRequest = { type: 'fill-frame', record };

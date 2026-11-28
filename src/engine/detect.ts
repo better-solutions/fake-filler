@@ -10,6 +10,7 @@ import {
   rootNodeOf,
   textOf,
 } from './dom';
+import { withSplitGroups } from './split';
 import {
   ADAPTERS,
   formItemLabel,
@@ -146,7 +147,7 @@ export function detectFields(doc: Document): Field[] {
     a.el.compareDocumentPosition(b.el) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1,
   );
   const keys = new KeyAllocator();
-  return candidates.map(({ el, target, label, classification, skip }, index) => {
+  const fields = candidates.map(({ el, target, label, classification, skip }, index) => {
     const field: Field = {
       key: keys.claim(keyBase(el, target, index)),
       label,
@@ -157,6 +158,7 @@ export function detectFields(doc: Document): Field[] {
     if (skip !== undefined) field.skip = skip;
     return field;
   });
+  return withSplitGroups(fields);
 }
 
 function widgetSkip(root: HTMLElement, disabled: boolean): string | undefined {

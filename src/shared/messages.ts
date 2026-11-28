@@ -1,5 +1,5 @@
 import * as v from 'valibot';
-import { FieldTypeSchema } from './field-type';
+import { TypedFieldSchema } from './field-type';
 import { parseWith } from './parse';
 import { PersonRecordSchema } from './record';
 import { FieldResultSchema } from './report';
@@ -12,8 +12,8 @@ import { FieldResultSchema } from './report';
 export const ClassifyFrameRequestSchema = v.object({ type: v.literal('classify-frame') });
 export type ClassifyFrameRequest = v.InferOutput<typeof ClassifyFrameRequestSchema>;
 
-/** Content → SW: the field types in one frame, skipped fields left out. */
-export const ClassifyFrameResultSchema = v.object({ fieldTypes: v.array(FieldTypeSchema) });
+/** Content → SW: the type (and split part) of each field in one frame, skipped fields left out. */
+export const ClassifyFrameResultSchema = v.object({ fields: v.array(TypedFieldSchema) });
 export type ClassifyFrameResult = v.InferOutput<typeof ClassifyFrameResultSchema>;
 
 /** SW → content: fill every fillable field in this frame from `record`. */
