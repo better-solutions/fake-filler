@@ -1,0 +1,100 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`generate (EN) > matches the snapshot for seed 1 1`] = `
+{
+  "address": {
+    "building": "Apt. 747",
+    "city": "Cassinton",
+    "country": "United States",
+    "state": "Maine",
+    "stateCode": "ME",
+    "street": "6056 Rutherford Branch",
+    "zip": "04994",
+  },
+  "age": 54,
+  "birthdate": "1972-10-30",
+  "company": {
+    "department": "Automotive",
+    "jobTitle": "Corporate Response Director",
+    "name": "Rogahn Inc",
+  },
+  "email": "kellen.kunze06@example.com",
+  "gender": "male",
+  "locale": "en",
+  "name": {
+    "family": "Kunze",
+    "full": "Kellen Kunze",
+    "given": "Kellen",
+  },
+  "passwordSeed": 1821624152,
+  "phone": "576-555-0152",
+  "seed": 1,
+  "username": "kellenk69",
+}
+`;
+
+exports[`generate (EN) > matches the snapshot for seed 42 1`] = `
+{
+  "address": {
+    "building": "Suite 835",
+    "city": "Vacaville",
+    "country": "United States",
+    "state": "Montana",
+    "stateCode": "MT",
+    "street": "9273 Lodge Lane",
+    "zip": "59483",
+  },
+  "age": 38,
+  "birthdate": "1988-01-20",
+  "company": {
+    "department": "Tools",
+    "jobTitle": "National Response Facilitator",
+    "name": "Gorczany, McDermott and Wolff",
+  },
+  "email": "ola.hayes54@example.com",
+  "gender": "female",
+  "locale": "en",
+  "name": {
+    "family": "Hayes",
+    "full": "Ola Hayes",
+    "given": "Ola",
+  },
+  "passwordSeed": 4254522878,
+  "phone": "350-555-0119",
+  "seed": 42,
+  "username": "olah652",
+}
+`;
+
+exports[`generate (EN) > matches the snapshot for seed 20261128 1`] = `
+{
+  "address": {
+    "building": "Apt. 939",
+    "city": "Stammchester",
+    "country": "United States",
+    "state": "North Dakota",
+    "stateCode": "ND",
+    "street": "52886 Talbot Road",
+    "zip": "58755",
+  },
+  "age": 63,
+  "birthdate": "1963-10-31",
+  "company": {
+    "department": "Automotive",
+    "jobTitle": "Forward Assurance Representative",
+    "name": "Frami LLC",
+  },
+  "email": "janessa.robel12@example.com",
+  "gender": "female",
+  "locale": "en",
+  "name": {
+    "family": "Robel",
+    "full": "Janessa Robel",
+    "given": "Janessa",
+  },
+  "passwordSeed": 530616267,
+  "phone": "607-555-0136",
+  "seed": 20261128,
+  "username": "janessar273",
+}
+`;

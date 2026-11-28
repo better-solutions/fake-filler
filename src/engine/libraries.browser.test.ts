@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { mountReactWidgets } from '../../fixtures/libraries/react-widgets';
 import { mountVueWidgets } from '../../fixtures/libraries/vue-widgets';
-import { fillFrame } from './fill-frame';
+import { fillFields } from './fill-frame';
 import type { FieldResult } from '../shared/report';
 import { first } from './test-support';
 
@@ -32,7 +32,7 @@ describe('MUI 9 + Ant Design 6', () => {
   it('fills selects and autocompletes with the wanted option, through each adapter', async () => {
     unmount = mountReactWidgets(container());
 
-    const results = await fillFrame(document, { text: 'Pro', pick: first });
+    const results = await fillFields(document, () => 'Pro', first);
 
     expect(await state('mui-state')).toEqual({
       plan: 'pro',
@@ -79,7 +79,7 @@ describe('MUI 9 + Ant Design 6', () => {
   it('searches a virtualized antd select for an option that is not rendered', async () => {
     unmount = mountReactWidgets(container());
 
-    await fillFrame(document, { text: '沖縄県', pick: first });
+    await fillFields(document, () => '沖縄県', first);
 
     expect(await state('antd-state')).toMatchObject({ pref: '沖縄県' });
   });
@@ -89,7 +89,7 @@ describe('Vuetify 4 + Element Plus 2', () => {
   it('fills selects and autocompletes with the wanted option, through each adapter', async () => {
     unmount = mountVueWidgets(container());
 
-    const results = await fillFrame(document, { text: 'Pro', pick: first });
+    const results = await fillFields(document, () => 'Pro', first);
 
     expect(await state('vue-widgets-state')).toEqual({
       vPlan: 'pro',

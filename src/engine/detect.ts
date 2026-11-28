@@ -1,7 +1,7 @@
+import type { Classification } from '../shared/field-type';
+import { classifyElement, classifyRadioGroup, GENERIC, labelOf } from './classify/signals';
 import {
-  byIdNear,
   closestHTML,
-  isElement,
   isInput,
   isSelect,
   isTextArea,
@@ -35,6 +35,8 @@ export interface Field {
   /** The element the field is anchored to (first radio of a group, widget root). */
   el: HTMLElement;
   target: Target;
+  /** What the classifier decided the field is. */
+  classification: Classification;
   /** Set when the field must be left alone; the reason goes into the report. */
   skip?: string;
 }
@@ -58,6 +60,7 @@ interface Candidate {
   el: HTMLElement;
   target: Target;
   label: string;
+  classification: Classification;
   skip: string | undefined;
 }
 
@@ -77,10 +80,11 @@ export function detectFields(doc: Document): Field[] {
     root: HTMLElement,
     target: Target,
     label: string,
+    classification: Classification,
     skip: string | undefined,
   ): void => {
     owned.push(root);
-    candidates.push({ el: root, target, label, skip });
+    candidates.push({ el: root, target, label, classification, skip });
   };
 
   for (const spec of UNSUPPORTED) {
@@ -89,6 +93,7 @@ export function detectFields(doc: Document): Field[] {
         root,
         { kind: 'unsupported', widget: spec.name },
         labelOf(root) || formItemLabel(root),
+        GENERIC,
         `unsupported widget: ${spec.name}`,
       );
     }
@@ -98,7 +103,17 @@ export function detectFields(doc: Document): Field[] {
       const box = adapter.combobox(root);
       const label = adapter.labelOf(root) || (box === null ? '' : labelOf(box));
       const disabled = adapter.isDisabled(root) || (box !== null && isDisabled(box));
-      claim(root, { kind: 'widget', adapter, root }, label, widgetSkip(root, disabled));
+      const classification = classifyElement(box ?? root, {
+        labels: [adapter.labelOf(root)],
+        names: [widgetKeyBase(root) ?? ''],
+      });
+      claim(
+        root,
+        { kind: 'widget', adapter, root },
+        label,
+        classification,
+        widgetSkip(root, disabled),
+      );
     }
   }
   for (const box of queryAllHTML(doc, '[role=combobox]').filter(free)) {
@@ -108,6 +123,7 @@ export function detectFields(doc: Document): Field[] {
       box,
       { kind: 'generic-aria', combobox: box },
       labelOf(box),
+      classifyElement(box),
       widgetSkip(box, isDisabled(box)),
     );
   }
@@ -117,19 +133,26 @@ export function detectFields(doc: Document): Field[] {
     const target = targetOf(el, seenRadios);
     if (target === undefined) continue;
     const label = target.kind === 'radio' ? groupLabel(target.group) : labelOf(el);
-    candidates.push({ el, target, label, skip: skipReason(el) });
+    candidates.push({
+      el,
+      target,
+      label,
+      classification: classifyNative(el, target, label),
+      skip: skipReason(el),
+    });
   }
 
   candidates.sort((a, b) =>
     a.el.compareDocumentPosition(b.el) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1,
   );
   const keys = new KeyAllocator();
-  return candidates.map(({ el, target, label, skip }, index) => {
+  return candidates.map(({ el, target, label, classification, skip }, index) => {
     const field: Field = {
       key: keys.claim(keyBase(el, target, index)),
       label,
       el,
       target,
+      classification,
     };
     if (skip !== undefined) field.skip = skip;
     return field;
@@ -202,36 +225,16 @@ function isTextLike(el: HTMLInputElement | HTMLTextAreaElement): boolean {
 
 // ---------------------------------------------------------------- labels and keys
 
-/** The field's accessible-ish name: `<label>`, else `aria-label`, else `aria-labelledby`. */
-export function labelOf(el: HTMLElement): string {
-  if (isInput(el) || isTextArea(el) || isSelect(el)) {
-    const fromLabels = Array.from(el.labels ?? [], (label) => ownLabelText(label, el)).filter(
-      Boolean,
-    );
-    if (fromLabels.length > 0) return fromLabels.join(' ');
+function classifyNative(el: HTMLElement, target: Target, label: string): Classification {
+  switch (target.kind) {
+    case 'radio':
+      return classifyRadioGroup(label, target.group[0]?.name ?? '');
+    case 'checkbox':
+      // A checkbox holds a yes/no, never a person-record value.
+      return GENERIC;
+    default:
+      return classifyElement(el);
   }
-  const aria = el.getAttribute('aria-label')?.trim();
-  if (aria) return aria;
-  const labelledBy = el.getAttribute('aria-labelledby');
-  if (labelledBy) {
-    const text = labelledBy
-      .split(/\s+/)
-      .map((id) => textOf(byIdNear(el, id)))
-      .filter(Boolean)
-      .join(' ');
-    if (text) return text;
-  }
-  return '';
-}
-
-/** A label's text without the control it wraps (and the control's options). */
-function ownLabelText(label: HTMLLabelElement, control: HTMLElement): string {
-  return Array.from(label.childNodes)
-    .filter((node) => node !== control && !(isElement(node) && node.contains(control)))
-    .map((node) => textOf(node))
-    .join(' ')
-    .replace(/\s+/g, ' ')
-    .trim();
 }
 
 function groupLabel(group: readonly HTMLInputElement[]): string {

@@ -1,10 +1,13 @@
 import * as v from 'valibot';
+import { DecidedBySchema, FieldPartSchema, FieldTypeSchema } from './field-type';
+import { SeedSchema } from './record';
 
 /**
  * How one field came out of a fill.
  * - `filled`: the wanted value is in the field and the page kept it.
- * - `generic`: the field was filled, but with a value of the engine's choosing
- *   (e.g. no option matched the wanted value, so a random one was picked).
+ * - `generic`: the field was filled, but with a value of the engine's choosing:
+ *   no signal classified it, the record holds nothing for its type, or no
+ *   option matched the wanted value so a random one was picked.
  * - `failed`: every strategy ran and the page did not end up holding a value.
  * - `skipped`: the field was left alone on purpose; `reason` says why.
  */
@@ -23,6 +26,12 @@ export const FieldResultSchema = v.object({
    * adapter (`mui-select`, `antd-select`, …), or `generic-aria`.
    */
   driver: v.string(),
+  /** What the classifier decided the field is; `generic` when no signal matched. */
+  fieldType: FieldTypeSchema,
+  /** Which part of a split value the field holds. */
+  part: v.optional(FieldPartSchema),
+  /** The signal that decided `fieldType`. */
+  decidedBy: DecidedBySchema,
   /** Why the field was skipped or failed, or which fallback produced the value. */
   reason: v.optional(v.string()),
 });
@@ -32,6 +41,8 @@ export type FieldResult = v.InferOutput<typeof FieldResultSchema>;
 export const FillReportSchema = v.object({
   pageUrl: v.string(),
   filledAt: v.number(),
+  /** The person record's seed: the same seed rebuilds the same person. */
+  seed: SeedSchema,
   fields: v.array(FieldResultSchema),
 });
 export type FillReport = v.InferOutput<typeof FillReportSchema>;

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { mountAriaCombobox } from '../../fixtures/widgets/aria-combobox';
-import { fillFrame } from './fill-frame';
+import { fillFields } from './fill-frame';
 import { el, first, mount } from './test-support';
 
 afterEach(() => {
@@ -14,11 +14,19 @@ describe('generic ARIA combobox driver', () => {
     let value: readonly string[] = [];
     mountAriaCombobox(mount(''), { id: 'plan', label: 'Plan', items: PLANS }, (v) => (value = v));
 
-    const results = await fillFrame(document, { text: 'Pro', pick: first });
+    const results = await fillFields(document, () => 'Pro', first);
 
     expect(value).toEqual(['Pro']);
     expect(results).toEqual([
-      { key: 'plan', label: 'Plan', value: 'Pro', outcome: 'filled', driver: 'generic-aria' },
+      {
+        key: 'plan',
+        label: 'Plan',
+        value: 'Pro',
+        outcome: 'filled',
+        driver: 'generic-aria',
+        fieldType: 'generic',
+        decidedBy: 'generic',
+      },
     ]);
     expect(document.querySelector('[role=listbox]')).toBeNull();
   });
@@ -27,7 +35,11 @@ describe('generic ARIA combobox driver', () => {
     let value: readonly string[] = [];
     mountAriaCombobox(mount(''), { id: 'plan', label: 'Plan', items: PLANS }, (v) => (value = v));
 
-    const [result] = await fillFrame(document, { text: 'Lorem', pick: () => 2 });
+    const [result] = await fillFields(
+      document,
+      () => 'Lorem',
+      () => 2,
+    );
 
     expect(value).toEqual(['Enterprise']);
     expect(result).toMatchObject({ outcome: 'generic', value: 'Enterprise' });
@@ -41,7 +53,7 @@ describe('generic ARIA combobox driver', () => {
       (v) => (value = v),
     );
 
-    const [result] = await fillFrame(document, { text: 'Pro', pick: first });
+    const [result] = await fillFields(document, () => 'Pro', first);
 
     expect(value).toEqual(['Pro']);
     expect(result).toMatchObject({ outcome: 'filled', driver: 'generic-aria' });
@@ -51,7 +63,7 @@ describe('generic ARIA combobox driver', () => {
   it('reports failure when no options ever appear', async () => {
     mount(`<div role="combobox" id="dead" aria-label="Dead" tabindex="0"></div>`);
 
-    const [result] = await fillFrame(document, { text: 'Pro', pick: first });
+    const [result] = await fillFields(document, () => 'Pro', first);
 
     expect(result).toMatchObject({ outcome: 'failed', reason: 'no options appeared' });
   });
@@ -63,7 +75,7 @@ describe('generic ARIA combobox driver', () => {
       <label>CV <input type="file" name="cv"></label>
     `);
 
-    const results = await fillFrame(document, { text: 'Pro', pick: first });
+    const results = await fillFields(document, () => 'Pro', first);
 
     expect(results.map((r) => [r.key, r.outcome, r.driver, r.reason])).toEqual([
       ['off', 'skipped', 'generic-aria', 'disabled'],
@@ -83,7 +95,7 @@ describe('adapter fallback chain', () => {
     if (!(root instanceof HTMLElement)) throw new Error('no root');
     mountAriaCombobox(root, { id: 'plan', label: 'Plan', items: PLANS }, (v) => (value = v));
 
-    const [result] = await fillFrame(document, { text: 'Pro', pick: first });
+    const [result] = await fillFields(document, () => 'Pro', first);
 
     expect(value).toEqual(['Pro']);
     expect(result).toMatchObject({
@@ -101,7 +113,7 @@ describe('adapter fallback chain', () => {
     const keys: string[] = [];
     box.addEventListener('keydown', (event) => keys.push(event.key));
 
-    const [result] = await fillFrame(document, { text: 'Pro', pick: first });
+    const [result] = await fillFields(document, () => 'Pro', first);
 
     expect(result).toMatchObject({
       outcome: 'failed',

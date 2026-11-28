@@ -13,7 +13,7 @@ export default defineUnlistedScript(() => {
   browser.runtime.onMessage.addListener((message: unknown, _sender, sendResponse) => {
     const request = parseFillFrameRequest(message);
     if (request === undefined) return false;
-    fillFrame(document, { text: request.value }).then(
+    fillFrame(document, { record: request.record }).then(
       (fields) => {
         const result: FillFrameResult = { url: location.href, fields };
         sendResponse(result);

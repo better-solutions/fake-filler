@@ -1,18 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { parseFillFrameRequest, parseFillFrameResult } from './messages';
+import { TEST_RECORD } from './test-record';
 
 describe('fill-frame request', () => {
-  it('accepts a request carrying the value to write', () => {
-    expect(parseFillFrameRequest({ type: 'fill-frame', value: 'Lorem' })).toEqual({
-      type: 'fill-frame',
-      value: 'Lorem',
-    });
+  it('accepts a request carrying the person record', () => {
+    const request = { type: 'fill-frame', record: TEST_RECORD };
+    expect(parseFillFrameRequest(request)).toEqual(request);
   });
 
   it.each([
     ['another message type', { type: 'classify' }],
-    ['a missing value', { type: 'fill-frame' }],
-    ['a non-string value', { type: 'fill-frame', value: 3 }],
+    ['a missing record', { type: 'fill-frame' }],
+    ['a malformed record', { type: 'fill-frame', record: { ...TEST_RECORD, phone: '555-1234' } }],
     ['a non-object', 'fill-frame'],
   ])('rejects %s', (_name, input) => {
     expect(parseFillFrameRequest(input)).toBeUndefined();
@@ -23,7 +22,15 @@ describe('frame fill result', () => {
   const valid = {
     url: 'http://app.localhost:5199/plain-form.html',
     fields: [
-      { key: 'firstName', label: 'First name', value: 'Lorem', outcome: 'filled', driver: 'text' },
+      {
+        key: 'firstName',
+        label: 'First name',
+        value: 'Jane',
+        outcome: 'filled',
+        driver: 'text',
+        fieldType: 'givenName',
+        decidedBy: 'label',
+      },
     ],
   };
 
@@ -41,6 +48,8 @@ describe('frame fill result', () => {
           value: '',
           outcome: 'skipped',
           driver: 'text',
+          fieldType: 'generic',
+          decidedBy: 'generic',
           reason: 'hidden input',
         },
       ],
@@ -51,6 +60,21 @@ describe('frame fill result', () => {
   it('rejects a field without its driver', () => {
     const bad = { ...valid, fields: [{ key: 'a', label: '', value: '', outcome: 'filled' }] };
     expect(parseFillFrameResult(bad)).toBeUndefined();
+  });
+
+  it('accepts the part of a split field', () => {
+    const split = {
+      ...valid,
+      fields: [{ ...valid.fields[0], fieldType: 'birthdate', part: 'year', value: '1990' }],
+    };
+    expect(parseFillFrameResult(split)).toEqual(split);
+  });
+
+  it('rejects an unknown field type or signal', () => {
+    const badType = { ...valid, fields: [{ ...valid.fields[0], fieldType: 'iban' }] };
+    const badSignal = { ...valid, fields: [{ ...valid.fields[0], decidedBy: 'guess' }] };
+    expect(parseFillFrameResult(badType)).toBeUndefined();
+    expect(parseFillFrameResult(badSignal)).toBeUndefined();
   });
 
   it('rejects an unknown outcome', () => {

@@ -1,11 +1,12 @@
 import * as v from 'valibot';
 import { parseWith } from './parse';
+import { PersonRecordSchema } from './record';
 import { FieldResultSchema } from './report';
 
-/** SW → content: fill every fillable field in this frame with `value`. */
+/** SW → content: fill every fillable field in this frame from `record`. */
 export const FillFrameRequestSchema = v.object({
   type: v.literal('fill-frame'),
-  value: v.string(),
+  record: PersonRecordSchema,
 });
 export type FillFrameRequest = v.InferOutput<typeof FillFrameRequestSchema>;
 

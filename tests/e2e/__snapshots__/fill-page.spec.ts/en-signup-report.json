@@ -1,0 +1,167 @@
+{
+  "page": "/en-signup.html",
+  "seed": 20261128,
+  "fields": [
+    {
+      "key": "firstName",
+      "fieldType": "givenName",
+      "decidedBy": "label",
+      "outcome": "filled",
+      "value": "Janessa"
+    },
+    {
+      "key": "lastName",
+      "fieldType": "familyName",
+      "decidedBy": "label",
+      "outcome": "filled",
+      "value": "Robel"
+    },
+    {
+      "key": "dob",
+      "fieldType": "birthdate",
+      "decidedBy": "label",
+      "outcome": "filled",
+      "value": "1963-10-31"
+    },
+    {
+      "key": "gender",
+      "fieldType": "gender",
+      "decidedBy": "label",
+      "outcome": "filled",
+      "value": "Female"
+    },
+    {
+      "key": "contact",
+      "fieldType": "email",
+      "decidedBy": "autocomplete",
+      "outcome": "filled",
+      "value": "janessa.robel12@example.com"
+    },
+    {
+      "key": "contact2",
+      "fieldType": "emailConfirm",
+      "decidedBy": "label",
+      "outcome": "filled",
+      "value": "janessa.robel12@example.com"
+    },
+    {
+      "key": "user_name",
+      "fieldType": "username",
+      "decidedBy": "name",
+      "outcome": "filled",
+      "value": "janessar273"
+    },
+    {
+      "key": "pw",
+      "fieldType": "password",
+      "decidedBy": "autocomplete",
+      "outcome": "filled",
+      "value": "4KDzBTo?&enx"
+    },
+    {
+      "key": "pw2",
+      "fieldType": "password",
+      "decidedBy": "type",
+      "outcome": "filled",
+      "value": "4KDzBTo?&enx"
+    },
+    {
+      "key": "line1",
+      "fieldType": "street",
+      "decidedBy": "label",
+      "outcome": "filled",
+      "value": "52886 Talbot Road"
+    },
+    {
+      "key": "line2",
+      "fieldType": "building",
+      "decidedBy": "label",
+      "outcome": "filled",
+      "value": "Apt. 939"
+    },
+    {
+      "key": "city",
+      "fieldType": "city",
+      "decidedBy": "label",
+      "outcome": "filled",
+      "value": "Stammchester"
+    },
+    {
+      "key": "state",
+      "fieldType": "state",
+      "decidedBy": "label",
+      "outcome": "filled",
+      "value": "North Dakota"
+    },
+    {
+      "key": "postcode",
+      "fieldType": "zip",
+      "decidedBy": "autocomplete",
+      "outcome": "filled",
+      "value": "58755"
+    },
+    {
+      "key": "country",
+      "fieldType": "country",
+      "decidedBy": "label",
+      "outcome": "filled",
+      "value": "United States"
+    },
+    {
+      "key": "phone",
+      "fieldType": "phone",
+      "decidedBy": "type",
+      "outcome": "filled",
+      "value": "607-555-0136"
+    },
+    {
+      "key": "f9",
+      "fieldType": "company",
+      "decidedBy": "placeholder",
+      "outcome": "filled",
+      "value": "Frami LLC"
+    },
+    {
+      "key": "dept_field",
+      "fieldType": "department",
+      "decidedBy": "label",
+      "outcome": "filled",
+      "value": "Automotive"
+    },
+    {
+      "key": "role",
+      "fieldType": "jobTitle",
+      "decidedBy": "label",
+      "outcome": "filled",
+      "value": "Forward Assurance Representative"
+    },
+    {
+      "key": "site",
+      "fieldType": "url",
+      "decidedBy": "type",
+      "outcome": "filled",
+      "value": "https://example.com/janessar273"
+    },
+    {
+      "key": "about",
+      "fieldType": "freeText",
+      "decidedBy": "label",
+      "outcome": "filled",
+      "value": "This is sample text entered by Fake Filler for testing."
+    },
+    {
+      "key": "colour",
+      "fieldType": "generic",
+      "decidedBy": "generic",
+      "outcome": "generic",
+      "value": "Lorem ipsum"
+    },
+    {
+      "key": "terms",
+      "fieldType": "generic",
+      "decidedBy": "generic",
+      "outcome": "generic",
+      "value": "true"
+    }
+  ]
+}

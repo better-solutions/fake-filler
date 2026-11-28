@@ -1,12 +1,15 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { fillFrame } from './fill-frame';
+import { TEST_RECORD, withoutBuilding } from '../shared/test-record';
+import { fillFields, fillFrame } from './fill-frame';
+import { passwordFrom } from './format/value';
 import { mount, el, first } from './test-support';
 
 afterEach(() => {
   document.body.replaceChildren();
 });
 
-const fill = (pick = first) => fillFrame(document, { text: 'Lorem', pick });
+/** Drive every field with one fixed wanted value, so these tests exercise the drivers alone. */
+const fill = (pick = first) => fillFields(document, () => 'Lorem', pick);
 
 describe('fillFrame — text-like controls', () => {
   it('fills text inputs and textareas and reports each as filled', async () => {
@@ -24,13 +27,37 @@ describe('fillFrame — text-like controls', () => {
     expect(el(host, '[name=nick]', HTMLInputElement).value).toBe('Lorem');
     expect(el(host, '[name=bio]', HTMLTextAreaElement).value).toBe('Lorem');
     expect(results).toEqual([
-      { key: 'first', label: 'First name', value: 'Lorem', outcome: 'filled', driver: 'text' },
-      { key: 'nick', label: 'Nickname', value: 'Lorem', outcome: 'filled', driver: 'text' },
-      { key: 'bio', label: 'Bio', value: 'Lorem', outcome: 'filled', driver: 'text' },
+      {
+        key: 'first',
+        label: 'First name',
+        value: 'Lorem',
+        outcome: 'filled',
+        driver: 'text',
+        fieldType: 'givenName',
+        decidedBy: 'label',
+      },
+      {
+        key: 'nick',
+        label: 'Nickname',
+        value: 'Lorem',
+        outcome: 'filled',
+        driver: 'text',
+        fieldType: 'generic',
+        decidedBy: 'generic',
+      },
+      {
+        key: 'bio',
+        label: 'Bio',
+        value: 'Lorem',
+        outcome: 'filled',
+        driver: 'text',
+        fieldType: 'freeText',
+        decidedBy: 'label',
+      },
     ]);
   });
 
-  it('gives typed inputs a value their type accepts', async () => {
+  it('fills generically with a value the input type accepts', async () => {
     const host = mount(`
       <input name="mail" type="email">
       <input name="age" type="number" min="18" max="30">
@@ -38,8 +65,10 @@ describe('fillFrame — text-like controls', () => {
       <input name="phone" type="tel">
     `);
 
-    await fill();
+    // Nothing wanted: every field is filled generically, by its input type.
+    const results = await fillFields(document, () => undefined, first);
 
+    expect(results.every((r) => r.outcome === 'generic')).toBe(true);
     expect(el(host, '[name=mail]', HTMLInputElement).value).toBe('lorem.ipsum@example.com');
     expect(el(host, '[name=age]', HTMLInputElement).value).toBe('30');
     expect(el(host, '[name=born]', HTMLInputElement).value).toBe('1990-04-05');
@@ -116,7 +145,7 @@ describe('fillFrame — text-like controls', () => {
       input.value = input.value.replace(/\D/g, '');
     });
 
-    const [result] = await fill();
+    const [result] = await fillFields(document, () => '555-0100', first);
 
     expect(input.value).toBe('5550100');
     expect(result).toMatchObject({
@@ -139,6 +168,8 @@ describe('fillFrame — text-like controls', () => {
         value: 'Lorem',
         outcome: 'failed',
         driver: 'text',
+        fieldType: 'generic',
+        decidedBy: 'generic',
         reason: 'page kept ""',
       },
     ]);
@@ -191,6 +222,8 @@ describe('fillFrame — checkbox, radio, select', () => {
         value: 'Female',
         outcome: 'generic',
         driver: 'radio',
+        fieldType: 'gender',
+        decidedBy: 'label',
         reason: 'no option matched the wanted value; picked one at random',
       },
     ]);
@@ -226,6 +259,8 @@ describe('fillFrame — checkbox, radio, select', () => {
       value: 'Lorem',
       outcome: 'filled',
       driver: 'select',
+      fieldType: 'generic',
+      decidedBy: 'generic',
     });
   });
 
@@ -309,5 +344,123 @@ describe('fillFrame — skips', () => {
     mount(`<input name="dup"><input name="dup"><input>`);
     const results = await fill();
     expect(results.map((r) => r.key)).toEqual(['dup', 'dup~2', '#2']);
+  });
+});
+
+describe('fillFrame — from the person record', () => {
+  const fillFromRecord = (pick = first) => fillFrame(document, { record: TEST_RECORD, pick });
+
+  it('fills one consistent identity and reports each field type and deciding signal', async () => {
+    const host = mount(`
+      <form>
+        <label>First name <input name="fn"></label>
+        <label>Last name <input name="ln"></label>
+        <input type="email" name="contact">
+        <label>Confirm email <input name="email2"></label>
+        <input name="username">
+        <label>Password <input type="password" name="pw1"></label>
+        <input name="zip" autocomplete="postal-code">
+        <label>State <select name="st"><option value="">--</option><option value="NY">New York</option><option value="CA">California</option></select></label>
+        <label>Birth year <select name="by"><option>1989</option><option>1990</option></select></label>
+      </form>
+    `);
+
+    const results = await fillFromRecord();
+
+    expect(
+      results.map((r) => [r.key, r.fieldType, r.part, r.decidedBy, r.outcome, r.value]),
+    ).toEqual([
+      ['fn', 'givenName', undefined, 'label', 'filled', 'Jane'],
+      ['ln', 'familyName', undefined, 'label', 'filled', 'Doe'],
+      ['contact', 'email', undefined, 'type', 'filled', TEST_RECORD.email],
+      ['email2', 'emailConfirm', undefined, 'label', 'filled', TEST_RECORD.email],
+      ['username', 'username', undefined, 'name', 'filled', TEST_RECORD.username],
+      ['pw1', 'password', undefined, 'type', 'filled', passwordFrom(TEST_RECORD.passwordSeed)],
+      ['zip', 'zip', undefined, 'autocomplete', 'filled', '94107'],
+      ['st', 'state', undefined, 'label', 'filled', 'California'],
+      ['by', 'birthdate', 'year', 'label', 'filled', '1990'],
+    ]);
+    expect(el(host, '[name=st]', HTMLSelectElement).value).toBe('CA');
+  });
+
+  it('fills an unmatched field generically by input type and reports it generic', async () => {
+    const host = mount(`
+      <label>Favourite colour <input name="colour"></label>
+      <label>Lucky number <input name="lucky" type="number" min="1" max="9"></label>
+    `);
+
+    const results = await fillFromRecord();
+
+    expect(el(host, '[name=colour]', HTMLInputElement).value).toBe('Lorem ipsum');
+    expect(el(host, '[name=lucky]', HTMLInputElement).value).toBe('9');
+    expect(results).toEqual([
+      {
+        key: 'colour',
+        label: 'Favourite colour',
+        value: 'Lorem ipsum',
+        outcome: 'generic',
+        driver: 'text',
+        fieldType: 'generic',
+        decidedBy: 'generic',
+        reason: 'no signal matched; filled by input type',
+      },
+      {
+        key: 'lucky',
+        label: 'Lucky number',
+        value: '9',
+        outcome: 'generic',
+        driver: 'text',
+        fieldType: 'generic',
+        decidedBy: 'generic',
+        reason: 'no signal matched; filled by input type',
+      },
+    ]);
+  });
+
+  it('fills a classified field generically when the record has no value for it', async () => {
+    mount(`<label>Apartment <input name="apt"></label>`);
+    const [result] = await fillFrame(document, { record: withoutBuilding(TEST_RECORD) });
+
+    expect(result).toMatchObject({
+      value: 'Lorem ipsum',
+      outcome: 'generic',
+      fieldType: 'building',
+      decidedBy: 'label',
+      reason: 'the record has no building; filled by input type',
+    });
+  });
+
+  it('picks a random option for an unclassified select and reports it generic', async () => {
+    const host = mount(
+      `<label>Plan <select id="plan"><option>A</option><option>B</option></select></label>`,
+    );
+
+    const [result] = await fillFromRecord(() => 1);
+
+    expect(el(host, '#plan', HTMLSelectElement).value).toBe('B');
+    expect(result).toMatchObject({
+      outcome: 'generic',
+      fieldType: 'generic',
+      reason: 'no signal matched; filled by input type',
+    });
+  });
+
+  it('keeps a failed generic fill as failed', async () => {
+    const host = mount(`<label>Favourite colour <input id="c"></label>`);
+    el(host, '#c', HTMLInputElement).addEventListener('input', (event) => {
+      if (event.target instanceof HTMLInputElement) event.target.value = '';
+    });
+
+    const [result] = await fillFromRecord();
+
+    expect(result).toMatchObject({ outcome: 'failed', fieldType: 'generic' });
+  });
+
+  it('reports classification on skipped fields too', async () => {
+    mount(`<label>Email <input name="e" disabled></label>`);
+
+    const [result] = await fillFromRecord();
+
+    expect(result).toMatchObject({ outcome: 'skipped', fieldType: 'email', decidedBy: 'label' });
   });
 });

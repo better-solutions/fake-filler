@@ -6,3 +6,5 @@ test-results/
 .scratch/
 pnpm-lock.yaml
 .vitest/
+# Snapshots are written by the test runners and compared byte for byte.
+tests/e2e/__snapshots__/

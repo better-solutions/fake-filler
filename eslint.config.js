@@ -46,4 +46,21 @@ export default defineConfig(
       '@typescript-eslint/no-non-null-assertion': 'error',
     },
   },
+  {
+    // `generate` (and faker with it) runs only in the service worker.
+    files: ['src/engine/**', 'src/shared/**', 'entrypoints/engine.ts', 'entrypoints/popup/**'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['@faker-js/*', '**/generate', '**/generate/*'],
+              message: 'Person records are generated in the service worker only.',
+            },
+          ],
+        },
+      ],
+    },
+  },
 );

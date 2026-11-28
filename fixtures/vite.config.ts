@@ -37,6 +37,7 @@ export default defineConfig({
       input: {
         index: `${root}index.html`,
         'plain-form': `${root}plain-form.html`,
+        'en-signup': `${root}en-signup.html`,
         'react-form': `${root}react-form.html`,
         'vue-form': `${root}vue-form.html`,
         'angular-form': `${root}angular-form.html`,

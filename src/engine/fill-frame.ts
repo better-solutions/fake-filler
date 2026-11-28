@@ -1,49 +1,106 @@
+import type { FieldType } from '../shared/field-type';
+import type { PersonRecord } from '../shared/record';
 import type { FieldResult } from '../shared/report';
 import { detectFields, driverOf, type Field, type Target } from './detect';
 import { escape } from './dom';
 import { fillCheckbox, fillRadioGroup, fillSelect, fillText } from './native';
 import { randomPick, type DriveContext, type DriverResult, type Pick } from './outcome';
+import { valueFor, type Control } from './format/value';
 import { placeholderFor } from './placeholder';
 import type { WidgetAdapter } from './widgets/adapters';
 import { fillGenericCombobox } from './widgets/generic-aria';
 
 export interface FillOptions {
-  /** Placeholder for text fields until the person record lands. */
-  text: string;
+  /** The person every field in this fill is filled from. */
+  record: PersonRecord;
   /** Chooses among options when none matches; random unless a test pins it. */
   pick?: Pick;
 }
 
+/** What an unclassified text field gets; typed inputs get a value their type accepts. */
+export const GENERIC_TEXT = 'Lorem ipsum';
+
 /**
- * Fill every field in one frame's document, one at a time in document order,
- * and report what happened to each. Never submits.
+ * Fill every field in one frame's document from the person record, one at a
+ * time in document order, and report what happened to each. Never submits.
  */
-export async function fillFrame(doc: Document, options: FillOptions): Promise<FieldResult[]> {
-  const ctx: DriveContext = { want: options.text, pick: options.pick ?? randomPick };
+export function fillFrame(doc: Document, { record, pick }: FillOptions): Promise<FieldResult[]> {
+  return fillFields(
+    doc,
+    (field) => valueFor(record, field.classification, controlOf(field.target)),
+    pick,
+  );
+}
+
+/**
+ * What a fill wants in one field; `undefined` when it has nothing for it,
+ * and the field is filled generically.
+ */
+export type WantOf = (field: Field) => string | undefined;
+
+/** Fill every detected field with what `wantOf` asks for. */
+export async function fillFields(
+  doc: Document,
+  wantOf: WantOf,
+  pick: Pick = randomPick,
+): Promise<FieldResult[]> {
   const results: FieldResult[] = [];
   for (const field of detectFields(doc)) {
-    results.push(await fillField(field, ctx));
+    results.push(await fillField(field, wantOf, pick));
   }
   return results;
 }
 
-async function fillField(field: Field, ctx: DriveContext): Promise<FieldResult> {
-  const head = { key: field.key, label: field.label, driver: driverOf(field.target) };
+async function fillField(field: Field, wantOf: WantOf, pick: Pick): Promise<FieldResult> {
+  const { fieldType, part, decidedBy } = field.classification;
+  const head = {
+    key: field.key,
+    label: field.label,
+    driver: driverOf(field.target),
+    fieldType,
+    ...(part === undefined ? {} : { part }),
+    decidedBy,
+  };
   if (field.skip !== undefined) {
     return { ...head, value: '', outcome: 'skipped', reason: field.skip };
   }
+  const want = wantOf(field);
   try {
-    return { ...head, ...(await drive(field.target, ctx)) };
+    const result = await drive(field.target, { want: want ?? '', pick }, want === undefined);
+    return { ...head, ...(want === undefined ? asGeneric(result, fieldType) : result) };
   } catch (error) {
     return { ...head, outcome: 'failed', value: '', reason: `threw: ${String(error)}` };
   }
 }
 
-/** Drive one field; a widget result may override the driver (generic fallback). */
-function drive(target: Target, ctx: DriveContext): Promise<DriverResult & { driver?: string }> {
+function controlOf(target: Target): Control {
+  if (target.kind !== 'text') return { kind: 'choice' };
+  const { el } = target;
+  return { kind: 'text', inputType: el.tagName === 'TEXTAREA' ? 'textarea' : el.type };
+}
+
+/** A generic fill holds a value of the engine's choosing, so a success is reported `generic`. */
+function asGeneric<T extends DriverResult>(result: T, fieldType: FieldType): T {
+  if (result.outcome === 'failed') return result;
+  const reason =
+    fieldType === 'generic'
+      ? 'no signal matched; filled by input type'
+      : `the record has no ${fieldType}; filled by input type`;
+  return { ...result, outcome: 'generic', reason };
+}
+
+/**
+ * Drive one field; a widget result may override the driver (generic fallback).
+ * A `generic` text field gets a stand-in its input type accepts.
+ */
+function drive(
+  target: Target,
+  ctx: DriveContext,
+  generic: boolean,
+): Promise<DriverResult & { driver?: string }> {
   switch (target.kind) {
     case 'text':
-      return fillText(target.el, placeholderFor(target.el, ctx.want));
+      return fillText(target.el, generic ? placeholderFor(target.el, GENERIC_TEXT) : ctx.want);
     case 'checkbox':
       return fillCheckbox(target.el, true);
     case 'radio':

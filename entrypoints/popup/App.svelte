@@ -81,17 +81,28 @@
     <p class="text-red-700">{view.message}</p>
   {:else}
     <section data-testid="fill-report">
-      <h2 class="mb-2 text-xs text-slate-500">
+      <h2 class="text-xs text-slate-500">
         Last fill · <span data-testid="report-page">{pagePath(view.report.pageUrl)}</span>
       </h2>
+      <p class="mb-2 text-xs text-slate-500">
+        Seed <span class="font-mono" data-testid="report-seed">{view.report.seed}</span>
+      </p>
       {#if view.report.fields.length === 0}
         <p class="text-slate-500">No fields found.</p>
       {:else}
         <ul class="divide-y divide-slate-200">
           {#each view.report.fields as field (field.key)}
             <li class="flex items-center justify-between gap-2 py-1" data-testid="report-field">
-              <span class="truncate" data-field-key={field.key} title={field.reason}>
-                {field.label || field.key}
+              <span class="min-w-0">
+                <span class="block truncate" data-field-key={field.key} title={field.reason}>
+                  {field.label || field.key}
+                </span>
+                <span class="block truncate text-xs text-slate-500">
+                  <span data-testid="field-type">
+                    {field.fieldType}{field.part === undefined ? '' : `.${field.part}`}
+                  </span>
+                  · <span data-testid="field-decided-by">{field.decidedBy}</span>
+                </span>
               </span>
               <span
                 class={OUTCOME_CLASS[field.outcome]}

@@ -1,5 +1,9 @@
 import type { Page, Worker } from '@playwright/test';
+import type { PersonRecord } from '../../src/shared/record';
+import type { FillReport } from '../../src/shared/report';
+import { parseTabSession } from '../../src/shared/session';
 import { APP_ORIGIN, expect, test } from './extension';
+import { normalizeReport } from './report';
 
 async function tabIdOf(serviceWorker: Worker, url: string): Promise<number> {
   const tabId = await serviceWorker.evaluate(async (pageUrl) => {
@@ -14,7 +18,31 @@ async function readState(page: Page): Promise<unknown> {
   return JSON.parse((await page.locator('#state').textContent()) ?? 'null');
 }
 
-test('"Fill page" fills the plain form and the popup shows the report', async ({
+/** Every e2e fill pins the record: the same seed and "today" give the same person. */
+const PINNED = { seed: 20261128, now: Date.UTC(2026, 10, 28) };
+
+async function fillVia(serviceWorker: Worker, tabId: number): Promise<FillReport> {
+  return serviceWorker.evaluate(
+    async ([id, options]) => {
+      const hook = globalThis.__fakeFillerTest;
+      if (hook === undefined) throw new Error('Test hook missing: build with --mode e2e');
+      return hook.fillPage(id, options);
+    },
+    [tabId, PINNED] as const,
+  );
+}
+
+async function storedRecord(serviceWorker: Worker, tabId: number): Promise<PersonRecord> {
+  const stored = await serviceWorker.evaluate(async (id) => {
+    const key = `tab:${String(id)}`;
+    return (await chrome.storage.session.get(key))[key];
+  }, tabId);
+  const session = parseTabSession(stored);
+  if (session === undefined) throw new Error(`No session stored for tab ${String(tabId)}`);
+  return session.record;
+}
+
+test('"Fill page" fills the plain form from one person and the popup shows the report', async ({
   context,
   serviceWorker,
   extensionId,
@@ -24,49 +52,79 @@ test('"Fill page" fills the plain form and the popup shows the report', async ({
   await page.goto(url);
   const tabId = await tabIdOf(serviceWorker, url);
 
-  const report = await serviceWorker.evaluate(async (id) => {
-    const hook = globalThis.__fakeFillerTest;
-    if (hook === undefined) throw new Error('Test hook missing: build with --mode e2e');
-    return hook.fillPage(id);
-  }, tabId);
+  const report = await fillVia(serviceWorker, tabId);
+  const record = await storedRecord(serviceWorker, tabId);
 
   expect(report.pageUrl).toBe(url);
-  expect(report.fields).toEqual([
-    {
-      key: 'firstName',
-      label: 'First name',
-      value: 'Lorem ipsum',
-      outcome: 'filled',
-      driver: 'text',
-    },
-    {
-      key: 'lastName',
-      label: 'Last name',
-      value: 'Lorem ipsum',
-      outcome: 'filled',
-      driver: 'text',
-    },
-    { key: 'company', label: 'Company', value: 'Lorem ipsum', outcome: 'filled', driver: 'text' },
-    { key: 'agree', label: 'Agree', value: 'true', outcome: 'filled', driver: 'checkbox' },
+  expect(report.seed).toBe(PINNED.seed);
+  expect(record.seed).toBe(PINNED.seed);
+  expect(report.fields.map((f) => [f.key, f.fieldType, f.decidedBy, f.outcome, f.value])).toEqual([
+    ['firstName', 'givenName', 'label', 'filled', record.name.given],
+    ['lastName', 'familyName', 'label', 'filled', record.name.family],
+    ['company', 'company', 'label', 'filled', record.company.name],
+    ['agree', 'generic', 'generic', 'generic', 'true'],
   ]);
-  await expect(page.locator('#firstName')).toHaveValue('Lorem ipsum');
   await expect(page.locator('#agree')).toBeChecked();
   expect(await readState(page)).toEqual({
-    firstName: 'Lorem ipsum',
-    lastName: 'Lorem ipsum',
-    company: 'Lorem ipsum',
+    firstName: record.name.given,
+    lastName: record.name.family,
+    company: record.company.name,
     submits: 0,
   });
 
   const popup = await context.newPage();
   await popup.goto(`chrome-extension://${extensionId}/popup.html?tabId=${String(tabId)}`);
   await expect(popup.getByTestId('report-page')).toHaveText('/plain-form.html');
+  await expect(popup.getByTestId('report-seed')).toHaveText(String(PINNED.seed));
   await expect(popup.getByTestId('report-field')).toHaveText([
-    /First name\s*filled/,
-    /Last name\s*filled/,
-    /Company\s*filled/,
-    /Agree\s*filled/,
+    /First name\s*givenName\s*·\s*label\s*filled/,
+    /Last name\s*familyName\s*·\s*label\s*filled/,
+    /Company\s*company\s*·\s*label\s*filled/,
+    /Agree\s*generic\s*·\s*generic\s*generic/,
   ]);
+});
+
+test('"Fill page" fills an EN signup form with one consistent identity', async ({
+  context,
+  serviceWorker,
+}) => {
+  const page = await context.newPage();
+  const url = `${APP_ORIGIN}/en-signup.html`;
+  await page.goto(url);
+  const tabId = await tabIdOf(serviceWorker, url);
+
+  const report = await fillVia(serviceWorker, tabId);
+  const record = await storedRecord(serviceWorker, tabId);
+
+  expect(JSON.stringify(normalizeReport(report), null, 2)).toMatchSnapshot('en-signup-report.json');
+
+  // The page's own model holds one person, whatever the seed produced.
+  expect(await readState(page)).toMatchObject({
+    firstName: record.name.given,
+    lastName: record.name.family,
+    dob: record.birthdate,
+    gender: record.gender,
+    contact: record.email,
+    contact2: record.email,
+    user_name: record.username,
+    line1: record.address.street,
+    line2: record.address.building,
+    city: record.address.city,
+    state: record.address.stateCode,
+    postcode: record.address.zip,
+    country: 'US',
+    phone: record.phone,
+    f9: record.company.name,
+    dept_field: record.company.department,
+    role: record.company.jobTitle,
+    colour: 'Lorem ipsum',
+    terms: 'on',
+    submits: 0,
+  });
+  // Password and its confirmation get the same seeded password.
+  const password = report.fields.find((f) => f.key === 'pw')?.value;
+  expect(password).toMatch(/^\S{12}$/);
+  expect(await readState(page)).toMatchObject({ pw: password, pw2: password });
 });
 
 test('popup says there is no fill yet for an untouched tab', async ({ context, extensionId }) => {
