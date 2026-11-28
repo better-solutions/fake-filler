@@ -32,12 +32,25 @@ test('"Fill page" fills the plain form and the popup shows the report', async ({
 
   expect(report.pageUrl).toBe(url);
   expect(report.fields).toEqual([
-    { key: 'firstName', label: 'First name', value: 'Lorem ipsum', outcome: 'filled' },
-    { key: 'lastName', label: 'Last name', value: 'Lorem ipsum', outcome: 'filled' },
-    { key: 'company', label: 'Company', value: 'Lorem ipsum', outcome: 'filled' },
+    {
+      key: 'firstName',
+      label: 'First name',
+      value: 'Lorem ipsum',
+      outcome: 'filled',
+      driver: 'text',
+    },
+    {
+      key: 'lastName',
+      label: 'Last name',
+      value: 'Lorem ipsum',
+      outcome: 'filled',
+      driver: 'text',
+    },
+    { key: 'company', label: 'Company', value: 'Lorem ipsum', outcome: 'filled', driver: 'text' },
+    { key: 'agree', label: 'Agree', value: 'true', outcome: 'filled', driver: 'checkbox' },
   ]);
   await expect(page.locator('#firstName')).toHaveValue('Lorem ipsum');
-  await expect(page.locator('#agree')).not.toBeChecked();
+  await expect(page.locator('#agree')).toBeChecked();
   expect(await readState(page)).toEqual({
     firstName: 'Lorem ipsum',
     lastName: 'Lorem ipsum',
@@ -52,6 +65,7 @@ test('"Fill page" fills the plain form and the popup shows the report', async ({
     /First name\s*filled/,
     /Last name\s*filled/,
     /Company\s*filled/,
+    /Agree\s*filled/,
   ]);
 });
 

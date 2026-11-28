@@ -9,8 +9,24 @@ export const FIXTURE_PORT = 5199;
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 
+/**
+ * Resolve/define settings every consumer of the fixtures needs (this server
+ * and Vitest browser mode): Vue fixtures use in-DOM string templates, so they
+ * need the build that ships the template compiler.
+ */
+export const FIXTURE_RESOLVE = {
+  alias: { vue: 'vue/dist/vue.esm-bundler.js' },
+} as const;
+export const FIXTURE_DEFINE = {
+  __VUE_OPTIONS_API__: 'true',
+  __VUE_PROD_DEVTOOLS__: 'false',
+  __VUE_PROD_HYDRATION_MISMATCH_DETAILS__: 'false',
+} as const;
+
 export default defineConfig({
   root,
+  resolve: FIXTURE_RESOLVE,
+  define: FIXTURE_DEFINE,
   server: {
     port: FIXTURE_PORT,
     strictPort: true,
@@ -21,6 +37,9 @@ export default defineConfig({
       input: {
         index: `${root}index.html`,
         'plain-form': `${root}plain-form.html`,
+        'react-form': `${root}react-form.html`,
+        'vue-form': `${root}vue-form.html`,
+        'angular-form': `${root}angular-form.html`,
       },
     },
   },

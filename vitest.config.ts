@@ -1,6 +1,7 @@
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { playwright } from '@vitest/browser-playwright';
 import { defineConfig } from 'vitest/config';
+import { FIXTURE_DEFINE, FIXTURE_RESOLVE } from './fixtures/vite.config.ts';
 
 type CoverageScope = 'node' | 'browser';
 
@@ -33,7 +34,7 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       include: [...include],
-      exclude: ['**/*.test.ts', '**/*.browser.test.ts', ...exclude],
+      exclude: ['**/*.test.ts', '**/*.browser.test.ts', '**/test-support.ts', ...exclude],
       thresholds: { lines: min, branches: min },
     },
     projects: [
@@ -47,6 +48,8 @@ export default defineConfig({
       },
       {
         plugins: [svelte()],
+        resolve: FIXTURE_RESOLVE,
+        define: FIXTURE_DEFINE,
         test: {
           name: 'browser',
           include: ['src/**/*.browser.test.ts'],

@@ -13,11 +13,17 @@ export default defineUnlistedScript(() => {
   browser.runtime.onMessage.addListener((message: unknown, _sender, sendResponse) => {
     const request = parseFillFrameRequest(message);
     if (request === undefined) return false;
-    const result: FillFrameResult = {
-      url: location.href,
-      fields: fillFrame(document, request.value),
-    };
-    sendResponse(result);
-    return false;
+    fillFrame(document, { text: request.value }).then(
+      (fields) => {
+        const result: FillFrameResult = { url: location.href, fields };
+        sendResponse(result);
+      },
+      // A null reply fails validation in the SW, which reports the error.
+      () => {
+        sendResponse(null);
+      },
+    );
+    // Keep the channel open: the reply is sent once the async fill finishes.
+    return true;
   });
 });

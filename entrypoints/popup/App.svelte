@@ -1,7 +1,14 @@
 <script lang="ts">
   import { browser } from 'wxt/browser';
   import { tabIdFromSearch } from '../../src/shared/popup-tab';
-  import type { FillReport } from '../../src/shared/report';
+  import type { FieldOutcome, FillReport } from '../../src/shared/report';
+
+  const OUTCOME_CLASS: Record<FieldOutcome, string> = {
+    filled: 'text-emerald-700',
+    generic: 'text-amber-700',
+    skipped: 'text-slate-500',
+    failed: 'text-red-700',
+  };
   import { parseTabSession, tabSessionKey } from '../../src/shared/session';
 
   type View =
@@ -83,10 +90,13 @@
         <ul class="divide-y divide-slate-200">
           {#each view.report.fields as field (field.key)}
             <li class="flex items-center justify-between gap-2 py-1" data-testid="report-field">
-              <span class="truncate" data-field-key={field.key}>{field.label || field.key}</span>
+              <span class="truncate" data-field-key={field.key} title={field.reason}>
+                {field.label || field.key}
+              </span>
               <span
-                class={field.outcome === 'filled' ? 'text-emerald-700' : 'text-red-700'}
+                class={OUTCOME_CLASS[field.outcome]}
                 data-testid="field-outcome"
+                title={field.reason}
               >
                 {field.outcome}
               </span>

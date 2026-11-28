@@ -1,64 +1,52 @@
 import type { FieldResult } from '../shared/report';
+import { detectFields, type Field, type Target } from './detect';
+import { fillCheckbox, fillRadioGroup, fillSelect, fillText } from './native';
+import { randomPick, type DriverResult, type Pick } from './outcome';
+import { placeholderFor } from './placeholder';
 
-type FrameWindow = Window & typeof globalThis;
-
-/**
- * Fill every text input in one frame's document with `value`.
- *
- * Walking skeleton: only enabled, writable `<input type="text">` (or no/unknown
- * type) is a field, and every field gets the same value.
- */
-export function fillFrame(doc: Document, value: string): FieldResult[] {
-  const view = doc.defaultView;
-  if (view === null) return [];
-  const inputPrototype = view.HTMLInputElement.prototype;
-  return textInputs(doc, view).map((el, index) => {
-    simulateEdit(el, value, inputPrototype);
-    return {
-      key: el.id || el.name || `#${String(index)}`,
-      label: labelOf(el),
-      value,
-      outcome: el.value === value ? 'filled' : 'failed',
-    };
-  });
-}
-
-function textInputs(doc: Document, view: FrameWindow): HTMLInputElement[] {
-  return Array.from(doc.querySelectorAll('input')).filter(
-    (el): el is HTMLInputElement =>
-      el instanceof view.HTMLInputElement && el.type === 'text' && !el.disabled && !el.readOnly,
-  );
+export interface FillOptions {
+  /** Placeholder for text fields until the person record lands. */
+  text: string;
+  /** Chooses among options when none matches; random unless a test pins it. */
+  pick?: Pick;
 }
 
 /**
- * Write the value between the events a real user edit would fire. The write
- * goes through the prototype's `value` setter, bypassing any own-property
- * setter a framework installed on the element to track its value.
+ * Fill every field in one frame's document, one at a time in document order,
+ * and report what happened to each. Never submits.
  */
-function simulateEdit(el: HTMLInputElement, value: string, inputPrototype: HTMLInputElement): void {
-  el.dispatchEvent(new FocusEvent('focus'));
-  el.dispatchEvent(new FocusEvent('focusin', { bubbles: true, composed: true }));
-  Reflect.set(inputPrototype, 'value', value, el);
-  el.dispatchEvent(
-    new InputEvent('input', {
-      bubbles: true,
-      composed: true,
-      inputType: 'insertText',
-      data: value,
-    }),
-  );
-  el.dispatchEvent(new Event('change', { bubbles: true }));
-  el.dispatchEvent(new FocusEvent('blur'));
-  el.dispatchEvent(new FocusEvent('focusout', { bubbles: true, composed: true }));
+export async function fillFrame(doc: Document, options: FillOptions): Promise<FieldResult[]> {
+  const pick = options.pick ?? randomPick;
+  const results: FieldResult[] = [];
+  for (const field of detectFields(doc)) {
+    results.push(await fillField(field, options.text, pick));
+  }
+  return results;
 }
 
-/** Text of the element's first label, without the element's own text. */
-function labelOf(el: HTMLInputElement): string {
-  const label = el.labels?.[0];
-  if (!label) return '';
-  return Array.from(label.childNodes)
-    .filter((node) => node !== el)
-    .map((node) => node.textContent)
-    .join('')
-    .trim();
+async function fillField(field: Field, text: string, pick: Pick): Promise<FieldResult> {
+  const head = { key: field.key, label: field.label, driver: field.target.kind };
+  if (field.skip !== undefined) {
+    return { ...head, value: '', outcome: 'skipped', reason: field.skip };
+  }
+  let result: DriverResult;
+  try {
+    result = await drive(field.target, text, pick);
+  } catch (error) {
+    result = { outcome: 'failed', value: '', reason: `threw: ${String(error)}` };
+  }
+  return { ...head, ...result };
+}
+
+function drive(target: Target, text: string, pick: Pick): Promise<DriverResult> {
+  switch (target.kind) {
+    case 'text':
+      return fillText(target.el, placeholderFor(target.el, text));
+    case 'checkbox':
+      return fillCheckbox(target.el, true);
+    case 'radio':
+      return fillRadioGroup(target.group, { want: text, pick });
+    case 'select':
+      return fillSelect(target.el, { want: text, pick });
+  }
 }

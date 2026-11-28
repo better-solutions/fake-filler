@@ -22,11 +22,35 @@ describe('fill-frame request', () => {
 describe('frame fill result', () => {
   const valid = {
     url: 'http://app.localhost:5199/plain-form.html',
-    fields: [{ key: 'firstName', label: 'First name', value: 'Lorem', outcome: 'filled' }],
+    fields: [
+      { key: 'firstName', label: 'First name', value: 'Lorem', outcome: 'filled', driver: 'text' },
+    ],
   };
 
   it('accepts what the engine reports for one frame', () => {
     expect(parseFillFrameResult(valid)).toEqual(valid);
+  });
+
+  it('accepts a skipped field with its reason', () => {
+    const skipped = {
+      ...valid,
+      fields: [
+        {
+          key: 'csrf',
+          label: '',
+          value: '',
+          outcome: 'skipped',
+          driver: 'text',
+          reason: 'hidden input',
+        },
+      ],
+    };
+    expect(parseFillFrameResult(skipped)).toEqual(skipped);
+  });
+
+  it('rejects a field without its driver', () => {
+    const bad = { ...valid, fields: [{ key: 'a', label: '', value: '', outcome: 'filled' }] };
+    expect(parseFillFrameResult(bad)).toBeUndefined();
   });
 
   it('rejects an unknown outcome', () => {
