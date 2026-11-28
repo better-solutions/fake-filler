@@ -1,0 +1,63 @@
+import { svelte } from '@sveltejs/vite-plugin-svelte';
+import { playwright } from '@vitest/browser-playwright';
+import { defineConfig } from 'vitest/config';
+
+type CoverageScope = 'node' | 'browser';
+
+/**
+ * Node and browser projects run as separate `pnpm check` steps, so each step
+ * enforces the thresholds for the code it owns.
+ */
+const THRESHOLDS = {
+  node: {
+    include: ['src/generate/**/*.ts', 'src/shared/**/*.ts', 'src/engine/format/**/*.ts'],
+    exclude: [],
+    min: 90,
+  },
+  browser: {
+    include: ['src/engine/**/*.ts'],
+    // The format step is pure and node-tested; it counts toward the node scope only.
+    exclude: ['src/engine/format/**'],
+    min: 75,
+  },
+} as const satisfies Record<
+  CoverageScope,
+  { include: readonly string[]; exclude: readonly string[]; min: number }
+>;
+
+const scope: CoverageScope = process.env.COVERAGE_SCOPE === 'browser' ? 'browser' : 'node';
+const { include, exclude, min } = THRESHOLDS[scope];
+
+export default defineConfig({
+  test: {
+    coverage: {
+      provider: 'v8',
+      include: [...include],
+      exclude: ['**/*.test.ts', '**/*.browser.test.ts', ...exclude],
+      thresholds: { lines: min, branches: min },
+    },
+    projects: [
+      {
+        test: {
+          name: 'node',
+          environment: 'node',
+          include: ['src/**/*.test.ts'],
+          exclude: ['src/**/*.browser.test.ts'],
+        },
+      },
+      {
+        plugins: [svelte()],
+        test: {
+          name: 'browser',
+          include: ['src/**/*.browser.test.ts'],
+          browser: {
+            enabled: true,
+            headless: true,
+            provider: playwright(),
+            instances: [{ browser: 'chromium' }],
+          },
+        },
+      },
+    ],
+  },
+});

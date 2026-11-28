@@ -1,0 +1,8 @@
+.output/
+.wxt/
+coverage/
+playwright-report/
+test-results/
+.scratch/
+pnpm-lock.yaml
+.vitest/

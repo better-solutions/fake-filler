@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Plain form</title>
+  </head>
+  <body>
+    <h1>Plain form</h1>
+    <form id="signup">
+      <p>
+        <label for="firstName">First name</label>
+        <input id="firstName" name="firstName" type="text" />
+      </p>
+      <p>
+        <label for="lastName">Last name</label>
+        <input id="lastName" name="lastName" type="text" />
+      </p>
+      <p>
+        <label>Company <input name="company" /></label>
+      </p>
+      <p>
+        <label for="agree">Agree</label>
+        <input id="agree" name="agree" type="checkbox" />
+      </p>
+      <button type="submit">Sign up</button>
+    </form>
+    <!-- The page's own model, rebuilt from input/change events like a framework would. -->
+    <pre id="state"></pre>
+    <script type="module" src="./plain-form.ts"></script>
+  </body>
+</html>

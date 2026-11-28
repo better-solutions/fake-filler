@@ -1,0 +1,9 @@
+node_modules/
+.output/
+.wxt/
+coverage/
+playwright-report/
+test-results/
+.vitest-attachments/
+__screenshots__/
+.vitest/
