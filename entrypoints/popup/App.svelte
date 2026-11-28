@@ -8,6 +8,7 @@
   const OUTCOME_CLASS: Record<FieldOutcome, string> = {
     filled: 'text-emerald-700',
     adjusted: 'text-sky-700',
+    invalid: 'text-orange-700',
     generic: 'text-amber-700',
     skipped: 'text-slate-500',
     failed: 'text-red-700',

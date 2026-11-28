@@ -512,3 +512,104 @@ describe('fillFrame — JA record', () => {
     ]);
   });
 });
+
+describe('fillFrame — format hints and constraints', () => {
+  const fillJa = (options?: { safePhones: boolean }) =>
+    fillFrame(document, { record: TEST_JA_RECORD, pick: first, format: options });
+  const row = (results: Awaited<ReturnType<typeof fillJa>>, key: string) =>
+    results.find((r) => r.key === key);
+
+  it('renders kana by the label: ふりがな → hiragana, 半角カナ → half-width', async () => {
+    mount(`
+      <form>
+        <label>ふりがな <input name="furi"></label>
+        <label>フリガナ <input name="kana"></label>
+        <label>お名前（半角カナ） <input name="half"></label>
+        <label>フリガナ <input name="probe" pattern="[ぁ-ん&#x3000;]+"></label>
+      </form>
+    `);
+    const results = await fillJa();
+    expect(results.map((r) => [r.key, r.fieldType, r.outcome, r.value])).toEqual([
+      ['furi', 'kanaFull', 'filled', 'さとう\u3000ゆうた'],
+      ['kana', 'kanaFull', 'filled', 'サトウ\u3000ユウタ'],
+      ['half', 'kanaFull', 'filled', 'ｻﾄｳ ﾕｳﾀ'],
+      ['probe', 'kanaFull', 'filled', 'さとう\u3000ゆうた'],
+    ]);
+  });
+
+  it('reads maxlength, min/max and pattern from the DOM', async () => {
+    const host = mount(`
+      <form>
+        <label>電話番号 <input name="tel" type="tel" maxlength="11"></label>
+        <label>郵便番号 <input name="zip" pattern="\\d{7}"></label>
+        <label>住所 <input name="addr" maxlength="5"></label>
+        <label>年齢 <input name="age" type="number" min="40"></label>
+        <label>ユーザー名 <input name="username" pattern="[A-Z]+"></label>
+      </form>
+    `);
+    const results = await fillJa();
+    expect(el(host, '[name=tel]', HTMLInputElement).value).toBe('09012345678');
+    expect(row(results, 'tel')).toMatchObject({ outcome: 'filled', value: '09012345678' });
+    expect(row(results, 'zip')).toMatchObject({ outcome: 'filled', value: '1000005' });
+    expect(row(results, 'addr')).toMatchObject({
+      outcome: 'adjusted',
+      value: '東京都千代',
+      reason: 'truncated to maxlength 5',
+    });
+    expect(row(results, 'age')).toMatchObject({
+      outcome: 'adjusted',
+      value: '40',
+      reason: 'clamped to min 40',
+    });
+    expect(row(results, 'username')).toMatchObject({
+      outcome: 'invalid',
+      value: TEST_JA_RECORD.username,
+    });
+  });
+
+  it('gives the confirm field the password field got, whatever its own constraints', async () => {
+    mount(`
+      <form>
+        <label>Password <input type="password" name="pw" maxlength="8"></label>
+        <label>Confirm password <input type="password" name="pw2"></label>
+      </form>
+    `);
+    const results = await fillJa();
+    const password = row(results, 'pw')?.value;
+    expect(password).toHaveLength(8);
+    expect(row(results, 'pw2')).toMatchObject({
+      outcome: 'filled',
+      value: password,
+    });
+  });
+
+  it('reports a field the page marks invalid, without retrying', async () => {
+    const host = mount(`<label>メールアドレス <input name="mail"></label>`);
+    const input = el(host, '[name=mail]', HTMLInputElement);
+    input.addEventListener('change', () => {
+      input.setAttribute('aria-invalid', 'true');
+    });
+    const results = await fillJa();
+    expect(results[0]).toMatchObject({
+      outcome: 'invalid',
+      value: TEST_JA_RECORD.email,
+      reason: 'page marked the value invalid',
+    });
+  });
+
+  it('reports a generic value that misses the pattern as invalid', async () => {
+    mount(`<label>Favourite colour <input name="colour" pattern="\\d+" minlength="5"></label>`);
+    const results = await fillFrame(document, { record: TEST_RECORD, pick: first });
+    expect(results[0]).toMatchObject({
+      outcome: 'invalid',
+      value: 'Lorem ipsum',
+      reason: 'no signal matched; filled by input type; value does not match the pattern',
+    });
+  });
+
+  it('switches JA phones to the safe ranges when the setting is on', async () => {
+    mount(`<label>携帯電話 <input name="tel" type="tel"></label>`);
+    const results = await fillJa({ safePhones: true });
+    expect(results[0]?.value).toBe('090-0000-5678');
+  });
+});

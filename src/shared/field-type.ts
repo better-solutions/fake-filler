@@ -87,8 +87,14 @@ export const PhoneLineSchema = v.picklist(['mobile', 'landline']);
 export type PhoneLine = v.InferOutput<typeof PhoneLineSchema>;
 
 /** Label cues about how to render a value; the format step decides whether to honour them. */
+export const KanaScriptSchema = v.picklist(['katakana', 'hiragana']);
+export type KanaScript = v.InferOutput<typeof KanaScriptSchema>;
+
 export const FormatHintsSchema = v.object({
-  script: v.optional(v.picklist(['katakana', 'hiragana'])),
+  /** An explicit script cue: 全角カナ / カタカナ, ひらがな. */
+  script: v.optional(KanaScriptSchema),
+  /** The script the label word itself is written in: ふりがな → hiragana, フリガナ / セイ → katakana. */
+  labelScript: v.optional(KanaScriptSchema),
   width: v.optional(v.picklist(['full', 'half'])),
   noHyphen: v.optional(v.literal(true)),
   /** A date pattern spelled out in the label, normalised to e.g. `mm/dd/yyyy`. */

@@ -317,9 +317,13 @@ describe('formatHintsOf', () => {
   it('reads script, width, hyphen and date-pattern cues', () => {
     expect(formatHintsOf(['フリガナ（全角カタカナ）'])).toEqual({
       script: 'katakana',
+      labelScript: 'katakana',
       width: 'full',
     });
-    expect(formatHintsOf(['ふりがな（ひらがな）'])).toEqual({ script: 'hiragana' });
+    expect(formatHintsOf(['ふりがな（ひらがな）'])).toEqual({
+      script: 'hiragana',
+      labelScript: 'hiragana',
+    });
     expect(formatHintsOf(['電話番号（半角・ハイフンなし）'])).toEqual({
       width: 'half',
       noHyphen: true,
@@ -327,5 +331,14 @@ describe('formatHintsOf', () => {
     expect(formatHintsOf(['Phone (no dashes)'])).toEqual({ noHyphen: true });
     expect(formatHintsOf(['Birthday', 'YYYY-MM-DD'])).toEqual({ datePattern: 'yyyy-mm-dd' });
     expect(formatHintsOf(['Name'])).toEqual({});
+  });
+
+  it('records the script the label word itself is written in', () => {
+    expect(formatHintsOf(['ふりがな'])).toEqual({ labelScript: 'hiragana' });
+    expect(formatHintsOf(['よみがな（せい）'])).toEqual({ labelScript: 'hiragana' });
+    expect(formatHintsOf(['フリガナ'])).toEqual({ labelScript: 'katakana' });
+    expect(formatHintsOf(['セイ'])).toEqual({ labelScript: 'katakana' });
+    expect(formatHintsOf(['ﾒｲ'])).toEqual({ labelScript: 'katakana' });
+    expect(formatHintsOf(['お名前'])).toEqual({});
   });
 });

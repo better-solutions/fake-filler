@@ -3,7 +3,7 @@ import type { Locale } from '../shared/locale';
 import type { PersonRecord } from '../shared/record';
 import type { FieldResult } from '../shared/report';
 import { detectFields, driverOf, type Field, type Target } from './detect';
-import { escape, isInput } from './dom';
+import { escape, isInput, isSelect, isTextArea } from './dom';
 import { fillCheckbox, fillRadioGroup, fillSelect, fillText } from './native';
 import {
   randomPick,
@@ -12,8 +12,14 @@ import {
   type Pick,
   type Wanted,
 } from './outcome';
-import { choiceFor, valueFor, type Control } from './format/value';
-import { placeholderFor } from './placeholder';
+import {
+  formatField,
+  genericValue,
+  type Constraints,
+  type FormatOptions,
+  type Formatted,
+} from './format/format';
+import { choiceFor, type Control } from './format/value';
 import type { WidgetAdapter } from './widgets/adapters';
 import { fillGenericCombobox } from './widgets/generic-aria';
 
@@ -22,6 +28,8 @@ export interface FillOptions {
   record: PersonRecord;
   /** Chooses among options when none matches; random unless a test pins it. */
   pick?: Pick;
+  /** User settings that change how values render. */
+  format?: FormatOptions | undefined;
 }
 
 /** What an unclassified text field gets, per locale; typed inputs get a value their type accepts. */
@@ -47,20 +55,56 @@ export function classifyFrame(doc: Document): TypedField[] {
  * Fill every field in one frame's document from the person record, one at a
  * time in document order, and report what happened to each. Never submits.
  */
-export function fillFrame(doc: Document, { record, pick }: FillOptions): Promise<FieldResult[]> {
+export function fillFrame(
+  doc: Document,
+  { record, pick, format }: FillOptions,
+): Promise<FieldResult[]> {
   let siblings: SiblingTypes | undefined;
+  // What the first password / email field got, so its confirm field gets the same.
+  const shared = new Map<FieldType, string>();
   return fillFields(
     doc,
     (field, fields) => {
       siblings ??= new SiblingTypes(fields);
-      const control = controlOf(field.target);
-      const want = valueFor(record, field.classification, control, siblings.of(field));
-      if (want === undefined || control.kind !== 'choice') return want;
-      return { want, ...choiceFor(record, field.classification) };
+      const { classification, target } = field;
+      const control = controlOf(target);
+      const sharedKey = control.kind === 'text' ? SHARED[classification.fieldType] : undefined;
+      const earlier = sharedKey === undefined ? undefined : shared.get(sharedKey);
+      if (earlier !== undefined) return { want: earlier };
+      const formatted = formatField(record, classification, {
+        control,
+        constraints: constraintsOf(target),
+        siblings: siblings.of(field),
+        ...(format === undefined ? {} : { options: format }),
+      });
+      if (formatted === undefined) return undefined;
+      if (sharedKey !== undefined) shared.set(sharedKey, formatted.value);
+      const asked = askedOf(formatted);
+      return control.kind === 'choice' ? { ...asked, ...choiceFor(record, classification) } : asked;
     },
     pick,
     GENERIC_TEXT[record.locale],
   );
+}
+
+/**
+ * Field types whose later fields repeat what the first one got, so a confirm
+ * field matches whatever constraints shaped the first (a `type=password`
+ * confirm is classified `password`, so repeats count too).
+ */
+const SHARED: Partial<Record<FieldType, FieldType>> = {
+  password: 'password',
+  passwordConfirm: 'password',
+  email: 'email',
+  emailConfirm: 'email',
+};
+
+function askedOf({ value, adjusted, invalid }: Formatted): Asked {
+  return {
+    want: value,
+    ...(adjusted === undefined ? {} : { adjusted }),
+    ...(invalid === undefined ? {} : { invalid }),
+  };
 }
 
 /**
@@ -92,11 +136,20 @@ function scopeOf(field: Field): Node {
 }
 
 /**
- * What a fill wants in one field: a value, or a value with option synonyms
- * for a choice control; `undefined` when it has nothing for it, and the
- * field is filled generically.
+ * What a fill asks of one field: the wanted value (with option synonyms for a
+ * choice control), and whether the format step already had to adjust it or
+ * knows it misses the field's pattern.
  */
-export type WantOf = (field: Field, fields: readonly Field[]) => string | Wanted | undefined;
+export interface Asked extends Wanted {
+  adjusted?: string;
+  invalid?: string;
+}
+
+/**
+ * What a fill wants in one field: a value, or an `Asked`; `undefined` when it
+ * has nothing for it, and the field is filled generically.
+ */
+export type WantOf = (field: Field, fields: readonly Field[]) => string | Asked | undefined;
 
 /** Fill every detected field with what `wantOf` asks for. */
 export async function fillFields(
@@ -115,7 +168,7 @@ export async function fillFields(
 
 async function fillField(
   field: Field,
-  wantOf: (field: Field) => string | Wanted | undefined,
+  wantOf: (field: Field) => string | Asked | undefined,
   pick: Pick,
   genericText: string,
 ): Promise<FieldResult> {
@@ -131,21 +184,93 @@ async function fillField(
   if (field.skip !== undefined) {
     return { ...head, value: '', outcome: 'skipped', reason: field.skip };
   }
-  const asked = wantOf(field);
-  const wanted: Wanted | undefined = typeof asked === 'string' ? { want: asked } : asked;
+  const raw = wantOf(field);
+  const asked: Asked | undefined = typeof raw === 'string' ? { want: raw } : raw;
+  const { target } = field;
+  const wanted =
+    asked ?? askedOf(genericValue(controlOf(target), constraintsOf(target), genericText));
   try {
-    const generic = wanted === undefined ? genericText : undefined;
-    const result = await drive(field.target, { want: '', ...wanted, pick }, generic);
-    return { ...head, ...(wanted === undefined ? asGeneric(result, fieldType) : result) };
+    const { adjusted, invalid, ...ctx } = wanted;
+    const driven = await drive(target, { ...ctx, pick });
+    const result = asked === undefined ? asGeneric(driven, fieldType) : driven;
+    if (result.outcome === 'failed') return { ...head, ...result };
+    return {
+      ...head,
+      ...withConstraintOutcome(result, adjusted, invalid ?? markedInvalid(target)),
+    };
   } catch (error) {
     return { ...head, outcome: 'failed', value: '', reason: `threw: ${String(error)}` };
+  }
+}
+
+/**
+ * Fold what the format step (or the page) said about the value into the
+ * driver's result: `invalid` wins over `adjusted`, which wins over
+ * `filled` / `generic`; every reason is kept.
+ */
+function withConstraintOutcome<T extends DriverResult>(
+  result: T,
+  adjusted: string | undefined,
+  invalid: string | undefined,
+): T {
+  const reason = [result.reason, adjusted, invalid].filter(Boolean).join('; ');
+  const outcome =
+    invalid !== undefined ? 'invalid' : adjusted !== undefined ? 'adjusted' : result.outcome;
+  return reason === '' ? { ...result, outcome } : { ...result, outcome, reason };
+}
+
+export const MARKED_INVALID = 'page marked the value invalid';
+
+/** Whether the page flags the filled control as invalid (`:invalid` or `aria-invalid`). */
+function markedInvalid(target: Target): string | undefined {
+  const el = controlElementOf(target);
+  if (el === undefined) return undefined;
+  const flagged =
+    el.getAttribute('aria-invalid') === 'true' ||
+    ((isInput(el) || isTextArea(el) || isSelect(el)) && el.matches(':invalid'));
+  return flagged ? MARKED_INVALID : undefined;
+}
+
+function controlElementOf(target: Target): HTMLElement | undefined {
+  switch (target.kind) {
+    case 'text':
+    case 'checkbox':
+    case 'select':
+      return target.el;
+    case 'radio':
+      return target.group[0];
+    case 'widget':
+      return target.adapter.combobox(target.root) ?? target.root;
+    case 'generic-aria':
+      return target.combobox;
+    case 'unsupported':
+      return undefined;
   }
 }
 
 function controlOf(target: Target): Control {
   if (target.kind !== 'text') return { kind: 'choice' };
   const { el } = target;
-  return { kind: 'text', inputType: el.tagName === 'TEXTAREA' ? 'textarea' : el.type };
+  return { kind: 'text', inputType: isTextArea(el) ? 'textarea' : el.type };
+}
+
+/** A text control's own constraints; other controls have none the format step uses. */
+function constraintsOf(target: Target): Constraints {
+  if (target.kind !== 'text') return {};
+  const { el } = target;
+  const constraints: Constraints = {};
+  if (el.maxLength >= 0) constraints.maxLength = el.maxLength;
+  if (el.minLength >= 0) constraints.minLength = el.minLength;
+  const attr = (name: string): string | undefined => el.getAttribute(name) ?? undefined;
+  const pattern = isInput(el) ? attr('pattern') : undefined;
+  if (pattern !== undefined) constraints.pattern = pattern;
+  const min = attr('min');
+  const max = attr('max');
+  const step = attr('step');
+  if (min !== undefined) constraints.min = min;
+  if (max !== undefined) constraints.max = max;
+  if (step !== undefined) constraints.step = step;
+  return constraints;
 }
 
 /** A generic fill holds a value of the engine's choosing, so a success is reported `generic`. */
@@ -158,22 +283,11 @@ function asGeneric<T extends DriverResult>(result: T, fieldType: FieldType): T {
   return { ...result, outcome: 'generic', reason };
 }
 
-/**
- * Drive one field; a widget result may override the driver (generic fallback).
- * A text field with no wanted value gets `genericText`, or a stand-in its
- * input type accepts.
- */
-function drive(
-  target: Target,
-  ctx: DriveContext,
-  genericText: string | undefined,
-): Promise<DriverResult & { driver?: string }> {
+/** Drive one field; a widget result may override the driver (generic fallback). */
+function drive(target: Target, ctx: DriveContext): Promise<DriverResult & { driver?: string }> {
   switch (target.kind) {
     case 'text':
-      return fillText(
-        target.el,
-        genericText === undefined ? ctx.want : placeholderFor(target.el, genericText),
-      );
+      return fillText(target.el, ctx.want);
     case 'checkbox':
       return fillCheckbox(target.el, true);
     case 'radio':

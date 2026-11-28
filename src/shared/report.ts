@@ -9,13 +9,17 @@ import { SeedSchema } from './record';
  * - `generic`: the field was filled, but with a value of the engine's choosing:
  *   no signal classified it, or the record holds nothing for its type.
  * - `adjusted`: the field was filled, but not with exactly the wanted value:
- *   no option matched it, so a fallback option was picked.
+ *   it was shortened, truncated or clamped to the field's constraints, or no
+ *   option matched it, so a fallback option was picked.
+ * - `invalid`: the field was filled, but the value misses its `pattern` or
+ *   the page marked it invalid (`:invalid`, `aria-invalid`); never retried.
  * - `failed`: every strategy ran and the page did not end up holding a value.
  * - `skipped`: the field was left alone on purpose; `reason` says why.
  */
 export const FieldOutcomeSchema = v.picklist([
   'filled',
   'adjusted',
+  'invalid',
   'generic',
   'failed',
   'skipped',

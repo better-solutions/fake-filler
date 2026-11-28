@@ -1,5 +1,5 @@
 import type { Classification, DatePart, FieldType, SlicePart } from '../../shared/field-type';
-import { FULL_WIDTH_SPACE, toHiragana } from '../../shared/kana';
+import { FULL_WIDTH_SPACE } from '../../shared/kana';
 import type { Locale } from '../../shared/locale';
 import type { Wanted } from '../outcome';
 import { prefectureByCode } from '../../shared/prefectures';
@@ -7,9 +7,11 @@ import { createRng } from '../../shared/prng';
 import type { EnRecord, JaRecord, PersonRecord } from '../../shared/record';
 
 /**
- * The format step, first cut: render a canonical person-record value for one
- * classified field. `undefined` means the record holds nothing for this field
- * type, and the engine fills it generically instead.
+ * The canonical value of one classified field: what the person record holds
+ * for it (full-width katakana, hyphenated phone and zip), sliced for a split
+ * part. `undefined` means the record holds nothing for this field type, and
+ * the engine fills it generically instead. Script, width, hyphens and
+ * constraints are applied afterwards by `formatField`.
  */
 
 /** The kind of control a value is rendered for. */
@@ -18,6 +20,20 @@ export type Control =
   | { kind: 'text'; inputType: string }
   /** A select, radio group or widget: the value is matched against option labels. */
   | { kind: 'choice' };
+
+/**
+ * How much of an address line to drop to make it shorter: nothing, the
+ * building, or the building and the 番地 too.
+ */
+export type AddressTrim = 0 | 1 | 2;
+
+/** Choices that change a canonical value without re-rolling the record. */
+export interface ValueOptions {
+  /** Shorter address lines, for a field whose `maxlength` the whole line exceeds. */
+  trim?: AddressTrim;
+  /** JA phones in reserved-looking ranges: `090-0000-XXXX`, `03-0000-XXXX`. */
+  safePhones?: boolean | undefined;
+}
 
 /**
  * Render the record's value for one field. `siblings` are the field types of
@@ -30,11 +46,12 @@ export function valueFor(
   classification: Classification,
   control: Control,
   siblings?: ReadonlySet<FieldType>,
+  options: ValueOptions = {},
 ): string | undefined {
   const whole =
     record.locale === 'ja'
-      ? jaValue(record, classification, control, siblings)
-      : enValue(record, classification, control, siblings);
+      ? jaValue(record, classification, control, siblings, options)
+      : enValue(record, classification, control, siblings, options.trim ?? 0);
   const { part } = classification;
   if (whole === undefined || part === undefined || typeof part === 'string') return whole;
   return sliceOf(whole, part);
@@ -92,6 +109,7 @@ function enValue(
   c: Classification,
   control: Control,
   siblings: ReadonlySet<FieldType> | undefined,
+  trim: AddressTrim,
 ): string | undefined {
   const { name, address, company } = record;
   switch (c.fieldType) {
@@ -115,7 +133,7 @@ function enValue(
       const parts = addressPiecesOf('street', siblings, false);
       const pieces = {
         street: address.street,
-        building: address.building,
+        building: trim > 0 ? undefined : address.building,
         city: address.city,
         prefecture: address.stateCode,
       } satisfies Record<AddressPiece, string | undefined>;
@@ -151,6 +169,7 @@ function jaValue(
   c: Classification,
   control: Control,
   siblings: ReadonlySet<FieldType> | undefined,
+  { trim = 0, safePhones = false }: ValueOptions,
 ): string | undefined {
   const { name, address, company } = record;
   const line = (own: AddressPiece): string | undefined => {
@@ -158,19 +177,22 @@ function jaValue(
     const pieces = {
       prefecture: address.prefecture,
       city: address.city,
-      street: `${address.town}${address.block}`,
-      building: address.building,
+      street: trim > 1 ? address.town : `${address.town}${address.block}`,
+      building: trim > 0 ? undefined : address.building,
     } satisfies Record<AddressPiece, string | undefined>;
     const head = parts
       .filter((part) => part !== 'building')
       .map((part) => pieces[part])
       .join('');
-    const building = parts.includes('building') ? address.building : undefined;
+    const building = parts.includes('building') ? pieces.building : undefined;
     if (head === '') return building;
     return building === undefined ? head : `${head}${FULL_WIDTH_SPACE}${building}`;
   };
-  const kana = (katakana: string): string =>
-    c.formatHints.script === 'hiragana' ? toHiragana(katakana) : katakana;
+  const phone = (line: 'mobile' | 'landline'): string => {
+    const number = line === 'landline' ? record.landline : record.phone;
+    if (!safePhones) return number;
+    return `${SAFE_PHONE_PREFIX[line]}${number.slice(-4)}`;
+  };
   switch (c.fieldType) {
     case 'fullName':
       return name.full;
@@ -179,15 +201,15 @@ function jaValue(
     case 'familyName':
       return name.family;
     case 'kanaFull':
-      return kana(name.kana.full);
+      return name.kana.full;
     case 'kanaFamily':
-      return kana(name.kana.family);
+      return name.kana.family;
     case 'kanaGiven':
-      return kana(name.kana.given);
+      return name.kana.given;
     case 'romajiName':
       return name.romaji.full;
     case 'phone':
-      return c.formatHints.phoneLine === 'landline' ? record.landline : record.phone;
+      return phone(c.formatHints.phoneLine ?? 'mobile');
     case 'zip':
       return address.zip;
     case 'prefecture':
@@ -200,7 +222,7 @@ function jaValue(
     case 'building':
       return address.building;
     case 'addressKana':
-      return kana(`${address.prefectureKana}${address.cityKana}${address.townKana}`);
+      return `${address.prefectureKana}${address.cityKana}${address.townKana}`;
     case 'country':
       return address.country;
     case 'gender':
@@ -208,7 +230,7 @@ function jaValue(
     case 'company':
       return company.name;
     case 'companyKana':
-      return kana(company.kana);
+      return company.kana;
     case 'department':
       return company.department;
     case 'jobTitle':
@@ -221,6 +243,9 @@ function jaValue(
       return sharedValue(record, c, control, DEFAULT_DATE_PATTERN.ja);
   }
 }
+
+/** The reserved-looking ranges of the "Safe phone numbers" setting; the record's last four digits follow. */
+const SAFE_PHONE_PREFIX = { mobile: '090-0000-', landline: '03-0000-' } as const;
 
 /** Values every locale renders the same way; `undefined` for anything else. */
 function sharedValue(
@@ -376,23 +401,37 @@ const LOWER = 'abcdefghijkmnopqrstuvwxyz';
 const UPPER = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 const DIGITS = '23456789';
 const SYMBOLS = '!#$%&*+-=?@_';
-const PASSWORD_LENGTH = 12;
+export const PASSWORD_LENGTH = 12;
 
 /**
- * The record's password, rendered from its seed: 12 characters with at least
- * one lowercase, uppercase, digit and symbol. Look-alikes (l/1, O/0, I) are
- * left out so a tester can retype it.
+ * The record's password, rendered from its seed: 12 characters (or `length`)
+ * with at least one lowercase, uppercase, digit and symbol. Look-alikes
+ * (l/1, O/0, I) are left out so a tester can retype it.
  */
-export function passwordFrom(seed: number): string {
+export function passwordFrom(seed: number, length = PASSWORD_LENGTH): string {
+  return passwordsFrom(seed, length, 1)[0] ?? '';
+}
+
+/**
+ * `count` seeded passwords of `length`, drawn one after another from the
+ * seed's stream: the first is `passwordFrom(seed, length)`, the rest are
+ * further attempts for a page whose `pattern` the first does not meet.
+ */
+export function passwordsFrom(seed: number, length: number, count: number): string[] {
   const rng = createRng(seed);
   const char = (pool: string): string => pool.charAt(rng.int(0, pool.length - 1));
   const all = LOWER + UPPER + DIGITS + SYMBOLS;
-  const chars = [char(LOWER), char(UPPER), char(DIGITS), char(SYMBOLS)];
-  while (chars.length < PASSWORD_LENGTH) chars.push(char(all));
-  // Fisher–Yates, so the guaranteed classes are not always up front.
-  for (let i = chars.length - 1; i > 0; i--) {
-    const j = rng.int(0, i);
-    [chars[i], chars[j]] = [chars[j] ?? '', chars[i] ?? ''];
+  const passwords: string[] = [];
+  for (let attempt = 0; attempt < count; attempt++) {
+    // Every class first, so a short password still has as many as fit.
+    const chars = [char(LOWER), char(UPPER), char(DIGITS), char(SYMBOLS)].slice(0, length);
+    while (chars.length < length) chars.push(char(all));
+    // Fisher–Yates, so the guaranteed classes are not always up front.
+    for (let i = chars.length - 1; i > 0; i--) {
+      const j = rng.int(0, i);
+      [chars[i], chars[j]] = [chars[j] ?? '', chars[i] ?? ''];
+    }
+    passwords.push(chars.join(''));
   }
-  return chars.join('');
+  return passwords;
 }

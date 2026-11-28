@@ -11,4 +11,5 @@
 - [ ] Locale precedence: per-site (top-level tab origin) > global default (EN); JA upgrade still wins and is never saved.
 - [ ] Popup header: segmented EN | JA saves immediately; reset shown only when a setting is saved; otherwise muted "EN (default)".
 - [ ] "Fill page as JA/EN" writes the per-site setting, then fills.
+- [ ] `safePhones` from storage is passed to `fillPage({ safePhones })`, which already forwards it to the format step (ticket 06).
 - [ ] Node tests: schema, migrations, locale resolution. E2E: set JA in popup, fill, reload, fill again → JA.

@@ -3,6 +3,9 @@ import type { FormatHints } from '../../shared/field-type';
 const DATE_PATTERN = /\b(yyyy|mm|dd)([/.-])(yyyy|mm|dd)\2(yyyy|mm|dd)\b/;
 const LANDLINE = /自宅|固定|\b(?:home|landline)\b/;
 const MOBILE = /携帯|\b(?:mobile|cell)\b/;
+/** The label word for a reading, written in hiragana (ふりがな, せい) or katakana (フリガナ, セイ). */
+const HIRAGANA_WORD = /ふりがな|よみがな|(?<![ぁ-ゖ])(?:せい|めい)(?![ぁ-ゖ])/;
+const KATAKANA_WORD = /フリガナ|ヨミガナ|(?<![ァ-ヺー])(?:セイ|メイ)(?![ァ-ヺー])/;
 const NO_HYPHEN = /ハイフン(?:なし|無し|不要|を?除く)|\b(?:no|without) (?:hyphens?|dashes?)\b/;
 
 /**
@@ -15,6 +18,8 @@ export function formatHintsOf(texts: readonly string[]): FormatHints {
   // 全角カナ, 半角カナ and カタカナ all contain カナ.
   if (text.includes('カナ')) hints.script = 'katakana';
   else if (text.includes('ひらがな')) hints.script = 'hiragana';
+  if (HIRAGANA_WORD.test(text)) hints.labelScript = 'hiragana';
+  else if (KATAKANA_WORD.test(text)) hints.labelScript = 'katakana';
   if (text.includes('全角')) hints.width = 'full';
   else if (text.includes('半角')) hints.width = 'half';
   if (NO_HYPHEN.test(text)) hints.noHyphen = true;

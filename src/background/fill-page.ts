@@ -14,7 +14,10 @@ const TOP_FRAME_ID = 0;
 const ENGINE_FILE = '/engine.js';
 
 /** What a caller may pin; the locale is resolved from the page, not passed in. */
-export type FillPageOptions = Omit<GenerateOptions, 'locale'>;
+export type FillPageOptions = Omit<GenerateOptions, 'locale'> & {
+  /** The "Safe phone numbers" setting; off when unset. */
+  safePhones?: boolean | undefined;
+};
 
 /**
  * One fill, in pipeline order: classify the tab's fields → resolve the
@@ -35,9 +38,14 @@ export async function fillPage(tabId: number, options: FillPageOptions = {}): Pr
   );
   if (classified === undefined) throw malformed(tabId);
   const decision = resolveLocale(DEFAULT_LOCALE, classified.fields);
-  const record = generate({ ...options, locale: decision.locale });
+  const { safePhones, ...generateOptions } = options;
+  const record = generate({ ...generateOptions, locale: decision.locale });
 
-  const request: FillFrameRequest = { type: 'fill-frame', record };
+  const request: FillFrameRequest = {
+    type: 'fill-frame',
+    record,
+    ...(safePhones === undefined ? {} : { options: { safePhones } }),
+  };
   const result = parseFillFrameResult(
     await browser.tabs.sendMessage(tabId, request, { frameId: TOP_FRAME_ID }),
   );

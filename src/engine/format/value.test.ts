@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Classification, FieldType, FormatHints } from '../../shared/field-type';
 import { TEST_JA_RECORD, TEST_RECORD, withoutBuilding } from '../../shared/test-record';
-import { choiceFor, passwordFrom, valueFor, type Control } from './value';
+import { choiceFor, passwordFrom, passwordsFrom, valueFor, type Control } from './value';
 
 const text = (inputType = 'text'): Control => ({ kind: 'text', inputType });
 const choice: Control = { kind: 'choice' };
@@ -130,12 +130,9 @@ describe('valueFor — JA record', () => {
     expect(valueFor(TEST_JA_RECORD, as(fieldType), text())).toBe(want);
   });
 
-  it('renders kana in hiragana when the label asks for ひらがな', () => {
-    const hiragana = hints({ script: 'hiragana' });
-    expect(valueFor(TEST_JA_RECORD, as('kanaFull', hiragana), text())).toBe('さとう　ゆうた');
-    expect(valueFor(TEST_JA_RECORD, as('kanaFamily', hiragana), text())).toBe('さとう');
-    expect(valueFor(TEST_JA_RECORD, as('companyKana', hiragana), text())).toBe(
-      'かぶしきがいしゃやまだしょうじ',
+  it('keeps kana canonical (katakana) whatever the label asks; the format step renders it', () => {
+    expect(valueFor(TEST_JA_RECORD, as('kanaFull', hints({ script: 'hiragana' })), text())).toBe(
+      'サトウ　ユウタ',
     );
   });
 
@@ -182,13 +179,7 @@ describe('valueFor — split groups', () => {
     expect(valueFor(TEST_JA_RECORD, as('fullName', slice(0, 2)), text())).toBe('佐藤');
     expect(valueFor(TEST_JA_RECORD, as('fullName', slice(1, 2)), text())).toBe('優太');
     expect(valueFor(TEST_JA_RECORD, as('kanaFull', slice(0, 2)), text())).toBe('サトウ');
-    expect(
-      valueFor(
-        TEST_JA_RECORD,
-        as('kanaFull', { ...slice(1, 2), ...hints({ script: 'hiragana' }) }),
-        text(),
-      ),
-    ).toBe('ゆうた');
+    expect(valueFor(TEST_JA_RECORD, as('kanaFull', slice(1, 2)), text())).toBe('ユウタ');
     expect(valueFor(TEST_RECORD, as('fullName', slice(0, 2)), text())).toBe('Jane');
     expect(valueFor(TEST_RECORD, as('fullName', slice(1, 2)), text())).toBe('Doe');
   });
@@ -279,6 +270,35 @@ describe('valueFor — sibling-aware address lines', () => {
   });
 });
 
+describe('valueFor — options', () => {
+  it('drops the building, then the 番地, from an address line when asked to trim', () => {
+    const all = new Set<FieldType>(['street']);
+    const street = (trim: 0 | 1 | 2) =>
+      valueFor(TEST_JA_RECORD, as('street'), text(), all, { trim });
+    expect(street(0)).toBe('東京都千代田区丸の内1丁目2-3\u3000サンハイツ 203');
+    expect(street(1)).toBe('東京都千代田区丸の内1丁目2-3');
+    expect(street(2)).toBe('東京都千代田区丸の内');
+    expect(valueFor(TEST_RECORD, as('street'), text(), new Set(['street']), { trim: 1 })).toBe(
+      '500 Market St, San Francisco, CA',
+    );
+  });
+
+  it('puts JA phones in the safe ranges, keeping the last four digits', () => {
+    const safe = { safePhones: true };
+    expect(valueFor(TEST_JA_RECORD, as('phone'), text(), undefined, safe)).toBe('090-0000-5678');
+    expect(
+      valueFor(
+        TEST_JA_RECORD,
+        as('phone', hints({ phoneLine: 'landline' })),
+        text(),
+        undefined,
+        safe,
+      ),
+    ).toBe('03-0000-4567');
+    expect(valueFor(TEST_RECORD, as('phone'), text(), undefined, safe)).toBe('415-555-0142');
+  });
+});
+
 describe('choiceFor', () => {
   it('accepts the prefecture by JIS code, short name and romaji', () => {
     const { synonyms } = choiceFor(TEST_JA_RECORD, as('prefecture'));
@@ -345,5 +365,16 @@ describe('passwordFrom', () => {
       expect(passwordFrom(seed)).toBe(password);
     }
     expect(passwordFrom(1)).not.toBe(passwordFrom(2));
+  });
+
+  it('takes a length, keeping as many character classes as fit', () => {
+    expect(passwordFrom(3, 20)).toHaveLength(20);
+    expect(passwordFrom(3, 2)).toMatch(/^[a-z][A-Z]$|^[A-Z][a-z]$/);
+  });
+
+  it('draws further attempts from the same stream, the first being passwordFrom', () => {
+    const attempts = passwordsFrom(9, 12, 3);
+    expect(attempts[0]).toBe(passwordFrom(9));
+    expect(new Set(attempts).size).toBe(3);
   });
 });

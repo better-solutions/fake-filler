@@ -6,7 +6,7 @@
 - **Split group** — consecutive fields under one label that together hold one value (zip 3+4, phone 3 parts, 姓/名, Y/M/D selects). Each member has a **part** index.
 - **Format hint** — a label cue about how to render a value (カタカナ/ひらがな, 全角/半角, ハイフンなし, date pattern). Classification records hints; the person record step decides whether to apply them.
 - **Person record** — one internally consistent fake identity, generated once per fill and shared across all fields and frames (kana matches kanji, zip matches address).
-- **Fill report** — per-fill result listing each field's type, `decidedBy` signal, its **driver**, and whether it was filled, generic, failed or skipped (with a reason).
+- **Fill report** — per-fill result listing each field's type, `decidedBy` signal, its **driver**, and whether it was filled, generic, adjusted, invalid, failed or skipped (with a reason).
 - **Skipped** — a fill-report outcome: the field was left alone on purpose (disabled, readonly, invisible, hidden input, unsupported widget).
 - **Driver** — what filled a field: a native control kind (`text`, `select`, …), a widget adapter, or `generic-aria`.
 - **Widget adapter** — a thin, library-specific driver for one UI-library widget (e.g. `mui-select`), found by DOM detection; owns its widget root. Falls back to the **generic ARIA driver** (APG combobox pattern) when it fails.
@@ -18,4 +18,6 @@
 - **Same-person fill** — a fill that reuses the tab's last person record instead of generating a new one (single-field fills always do; page fills only when asked).
 - **Canonical value** — the single stored form of a person-record value (full-width katakana, hyphenated zip/phone). Never re-rolled per field.
 - **Format step** — the content-script pass that renders a canonical value for one field: script/width/hyphens, splitting into parts, combining with sibling-aware address lines, and fitting constraints.
-- **Adjusted** — a fill-report outcome: the field was filled, but the value was truncated, clamped, or a fallback option was chosen to satisfy the page.
+- **Adjusted** — a fill-report outcome: the field was filled, but the value was shortened (an address line without its building or 番地), truncated, clamped, or a fallback option was chosen to satisfy the page. Dropping hyphens or changing width to fit is a rendering, not an adjustment.
+- **Invalid** — a fill-report outcome: the field was filled, but the value misses the field's `pattern` or the page marked it invalid (`:invalid`, `aria-invalid`). Never retried.
+- **Constraints** — a field's own `maxlength`, `minlength`, `pattern`, `min`, `max` and `step`; the format step fits values to them.

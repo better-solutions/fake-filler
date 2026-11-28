@@ -22,7 +22,7 @@ export default defineUnlistedScript(() => {
       sendResponse(result);
       return false;
     }
-    fillFrame(document, { record: request.record }).then(
+    fillFrame(document, { record: request.record, format: request.options }).then(
       (fields) => {
         const result: FillFrameResult = { url: location.href, fields };
         sendResponse(result);

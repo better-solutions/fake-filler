@@ -5,6 +5,8 @@ export interface TestFillOptions {
   seed: number;
   /** "Today" as epoch ms, for the birthdate and age. */
   now: number;
+  /** The "Safe phone numbers" setting, until settings storage lands. */
+  safePhones?: boolean;
 }
 
 /**

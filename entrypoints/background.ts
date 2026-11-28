@@ -19,7 +19,8 @@ export default defineBackground(() => {
   // Statically false outside `wxt build --mode e2e`, so the hook is tree-shaken away.
   if (import.meta.env.MODE === 'e2e') {
     installTestHook({
-      fillPage: (tabId, { seed, now }) => fillPage(tabId, { seed, clock: () => new Date(now) }),
+      fillPage: (tabId, { seed, now, safePhones }) =>
+        fillPage(tabId, { seed, clock: () => new Date(now), safePhones }),
     });
   }
 });

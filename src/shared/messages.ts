@@ -16,10 +16,18 @@ export type ClassifyFrameRequest = v.InferOutput<typeof ClassifyFrameRequestSche
 export const ClassifyFrameResultSchema = v.object({ fields: v.array(TypedFieldSchema) });
 export type ClassifyFrameResult = v.InferOutput<typeof ClassifyFrameResultSchema>;
 
+/** User settings that change how the format step renders values. */
+export const FormatOptionsSchema = v.object({
+  /** JA phones in reserved-looking ranges; off when unset. */
+  safePhones: v.optional(v.boolean()),
+});
+export type FormatOptions = v.InferOutput<typeof FormatOptionsSchema>;
+
 /** SW → content: fill every fillable field in this frame from `record`. */
 export const FillFrameRequestSchema = v.object({
   type: v.literal('fill-frame'),
   record: PersonRecordSchema,
+  options: v.optional(FormatOptionsSchema),
 });
 export type FillFrameRequest = v.InferOutput<typeof FillFrameRequestSchema>;
 
