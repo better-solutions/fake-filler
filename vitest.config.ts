@@ -50,6 +50,29 @@ export default defineConfig({
         plugins: [svelte()],
         resolve: FIXTURE_RESOLVE,
         define: FIXTURE_DEFINE,
+        // Pre-bundle the fixture libraries up front: discovering them mid-run
+        // makes Vite reload the page and load React twice.
+        optimizeDeps: {
+          include: [
+            'react',
+            'react-dom',
+            'react-dom/client',
+            'react/jsx-runtime',
+            'react/jsx-dev-runtime',
+            'react-hook-form',
+            '@mui/material',
+            'antd',
+            'vue',
+            'vuetify',
+            'vuetify/components',
+            'element-plus',
+            '@angular/compiler',
+            '@angular/core',
+            '@angular/common',
+            '@angular/forms',
+            '@angular/platform-browser',
+          ],
+        },
         test: {
           name: 'browser',
           include: ['src/**/*.browser.test.ts'],

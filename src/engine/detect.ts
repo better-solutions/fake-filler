@@ -2,59 +2,155 @@ import {
   byIdNear,
   closestHTML,
   isElement,
-  isHTMLElement,
   isInput,
   isSelect,
   isTextArea,
   isVisible,
+  queryAllHTML,
   rootNodeOf,
   textOf,
 } from './dom';
+import {
+  ADAPTERS,
+  formItemLabel,
+  POPUP_SELECTOR,
+  UNSUPPORTED,
+  type WidgetAdapter,
+} from './widgets/adapters';
 
 /** What the engine will drive a detected field with. */
 export type Target =
   | { kind: 'text'; el: HTMLInputElement | HTMLTextAreaElement }
   | { kind: 'checkbox'; el: HTMLInputElement }
   | { kind: 'radio'; group: HTMLInputElement[] }
-  | { kind: 'select'; el: HTMLSelectElement };
+  | { kind: 'select'; el: HTMLSelectElement }
+  | { kind: 'widget'; adapter: WidgetAdapter; root: HTMLElement }
+  | { kind: 'generic-aria'; combobox: HTMLElement }
+  | { kind: 'unsupported'; widget: string };
 
 export interface Field {
   /** Unique within the frame: id, else name, else position. */
   key: string;
   label: string;
-  /** The element the field is anchored to (first radio of a group). */
+  /** The element the field is anchored to (first radio of a group, widget root). */
   el: HTMLElement;
   target: Target;
   /** Set when the field must be left alone; the reason goes into the report. */
   skip?: string;
 }
 
+/** The report's `driver` for a target. */
+export function driverOf(target: Target): string {
+  switch (target.kind) {
+    case 'widget':
+      return target.adapter.id;
+    case 'unsupported':
+      return target.widget;
+    default:
+      return target.kind;
+  }
+}
+
 /** Input types that are buttons, not fields. */
 const BUTTON_TYPES = new Set(['submit', 'button', 'reset', 'image']);
 
+interface Candidate {
+  el: HTMLElement;
+  target: Target;
+  label: string;
+  skip: string | undefined;
+}
+
 /**
  * Find every field in the document, in document order, with its skip reason.
- * Radios become one field per group.
+ * Widget roots are claimed first (unsupported widgets, then library adapters,
+ * then any other ARIA combobox), so each root has exactly one owner and the
+ * native inputs inside it are not filled on their own. Radios become one
+ * field per group; anything inside an open popup is ignored.
  */
 export function detectFields(doc: Document): Field[] {
-  const fields: Field[] = [];
-  const seenRadios = new Set<HTMLInputElement>();
-  const keys = new KeyAllocator();
+  const owned: HTMLElement[] = [];
+  const candidates: Candidate[] = [];
+  const free = (el: HTMLElement): boolean =>
+    el.closest(POPUP_SELECTOR) === null && !owned.some((root) => root.contains(el));
+  const claim = (
+    root: HTMLElement,
+    target: Target,
+    label: string,
+    skip: string | undefined,
+  ): void => {
+    owned.push(root);
+    candidates.push({ el: root, target, label, skip });
+  };
 
-  for (const el of Array.from(doc.querySelectorAll('input, textarea, select'))) {
+  for (const spec of UNSUPPORTED) {
+    for (const root of queryAllHTML(doc, spec.rootSelector).filter(free)) {
+      claim(
+        root,
+        { kind: 'unsupported', widget: spec.name },
+        labelOf(root) || formItemLabel(root),
+        `unsupported widget: ${spec.name}`,
+      );
+    }
+  }
+  for (const adapter of ADAPTERS) {
+    for (const root of queryAllHTML(doc, adapter.rootSelector).filter(free)) {
+      const box = adapter.combobox(root);
+      const label = adapter.labelOf(root) || (box === null ? '' : labelOf(box));
+      const disabled = adapter.isDisabled(root) || (box !== null && isDisabled(box));
+      claim(root, { kind: 'widget', adapter, root }, label, widgetSkip(root, disabled));
+    }
+  }
+  for (const box of queryAllHTML(doc, '[role=combobox]').filter(free)) {
+    // A native <select> may carry role=combobox; it is filled natively.
+    if (isSelect(box)) continue;
+    claim(
+      box,
+      { kind: 'generic-aria', combobox: box },
+      labelOf(box),
+      widgetSkip(box, isDisabled(box)),
+    );
+  }
+
+  const seenRadios = new Set<HTMLInputElement>();
+  for (const el of queryAllHTML(doc, 'input, textarea, select').filter(free)) {
     const target = targetOf(el, seenRadios);
-    if (target === undefined || !isHTMLElement(el)) continue;
+    if (target === undefined) continue;
+    const label = target.kind === 'radio' ? groupLabel(target.group) : labelOf(el);
+    candidates.push({ el, target, label, skip: skipReason(el) });
+  }
+
+  candidates.sort((a, b) =>
+    a.el.compareDocumentPosition(b.el) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1,
+  );
+  const keys = new KeyAllocator();
+  return candidates.map(({ el, target, label, skip }, index) => {
     const field: Field = {
-      key: keys.claim(baseKey(el, fields.length)),
-      label: target.kind === 'radio' ? groupLabel(target.group) : labelOf(el),
+      key: keys.claim(keyBase(el, target, index)),
+      label,
       el,
       target,
     };
-    const skip = skipReason(el);
     if (skip !== undefined) field.skip = skip;
-    fields.push(field);
-  }
-  return fields;
+    return field;
+  });
+}
+
+function widgetSkip(root: HTMLElement, disabled: boolean): string | undefined {
+  if (disabled) return 'disabled';
+  if (!isVisible(root)) return 'invisible';
+  return undefined;
+}
+
+/**
+ * A widget's key base: the name of the form input it carries (what the page
+ * submits), else the id of its combobox or root.
+ */
+function widgetKeyBase(root: HTMLElement): string | undefined {
+  const named = root.querySelector('input[name]:not([name=""])')?.getAttribute('name');
+  if (named) return named;
+  const box = root.matches('[role=combobox]') ? root : root.querySelector('[role=combobox][id]');
+  return [box?.id, root.id].find((id) => id !== undefined && id !== '');
 }
 
 function targetOf(el: Element, seenRadios: Set<HTMLInputElement>): Target | undefined {
@@ -146,7 +242,11 @@ function groupLabel(group: readonly HTMLInputElement[]): string {
   return first.getAttribute('aria-label') ?? first.name;
 }
 
-function baseKey(el: HTMLElement, index: number): string {
+function keyBase(el: HTMLElement, target: Target, index: number): string {
+  if (target.kind === 'widget' || target.kind === 'unsupported') {
+    const base = widgetKeyBase(el);
+    if (base !== undefined) return base;
+  }
   if (el.id) return el.id;
   const name = el.getAttribute('name');
   if (name) return name;

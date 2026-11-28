@@ -40,6 +40,8 @@ export default defineConfig({
         'react-form': `${root}react-form.html`,
         'vue-form': `${root}vue-form.html`,
         'angular-form': `${root}angular-form.html`,
+        'react-widgets': `${root}react-widgets.html`,
+        'vue-widgets': `${root}vue-widgets.html`,
       },
     },
   },

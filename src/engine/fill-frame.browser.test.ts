@@ -273,7 +273,7 @@ describe('fillFrame — skips', () => {
       <input id="ro" readonly value="keep">
       <input id="aria" aria-disabled="true">
       <fieldset disabled><input id="inFieldset"></fieldset>
-      <input id="gone" style="display:none">
+      <input id="gone" hidden>
       <input id="secret" type="hidden" value="csrf">
       <input type="submit" value="Go"><button>Go</button>
     `);

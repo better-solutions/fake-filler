@@ -154,6 +154,13 @@ function keyCodeOf(char: string): string {
   return '';
 }
 
+/** Close whatever popup `el` (or the focused element) opened. */
+export function escape(el: HTMLElement): void {
+  const active = el.ownerDocument.activeElement;
+  if (active !== null && active !== el && active !== el.ownerDocument.body) key(active, 'Escape');
+  key(el, 'Escape');
+}
+
 /** One full key press: keydown, keypress, keyup. */
 export function pressKey(el: Element, keyName: string): void {
   key(el, keyName, 'keydown');

@@ -6,7 +6,10 @@
 - **Split group** — consecutive fields under one label that together hold one value (zip 3+4, phone 3 parts, 姓/名, Y/M/D selects). Each member has a **part** index.
 - **Format hint** — a label cue about how to render a value (カタカナ/ひらがな, 全角/半角, ハイフンなし, date pattern). Classification records hints; the person record step decides whether to apply them.
 - **Person record** — one internally consistent fake identity, generated once per fill and shared across all fields and frames (kana matches kanji, zip matches address).
-- **Fill report** — per-fill result listing each field's type, `decidedBy` signal, and whether it was filled, generic, or failed.
+- **Fill report** — per-fill result listing each field's type, `decidedBy` signal, its **driver**, and whether it was filled, generic, failed or skipped (with a reason).
+- **Skipped** — a fill-report outcome: the field was left alone on purpose (disabled, readonly, invisible, hidden input, unsupported widget).
+- **Driver** — what filled a field: a native control kind (`text`, `select`, …), a widget adapter, or `generic-aria`.
+- **Widget adapter** — a thin, library-specific driver for one UI-library widget (e.g. `mui-select`), found by DOM detection; owns its widget root. Falls back to the **generic ARIA driver** (APG combobox pattern) when it fails.
 - **Custom rule** — a user-defined override at the top of signal priority; how users extend the built-in dictionary. Comes in two kinds: field rule and record override.
 - **Field rule** — a custom rule that matches fields on the page and either forces their field type or fills them with a value template.
 - **Record override** — a custom rule that replaces one person-record value (e.g. email) for every fill, so all fields and frames that use it stay consistent. Matches no field.
