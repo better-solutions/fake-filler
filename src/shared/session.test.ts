@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseTabSession, tabSessionKey } from './session';
-import { TEST_RECORD } from './test-record';
+import { TEST_JA_RECORD, TEST_RECORD } from './test-record';
 
 describe('tab session', () => {
   it('is keyed by tab id', () => {
@@ -14,6 +14,7 @@ describe('tab session', () => {
         pageUrl: 'http://app.localhost:5199/plain-form.html',
         filledAt: 1_764_300_000_000,
         seed: TEST_RECORD.seed,
+        locale: { locale: 'en' },
         fields: [
           {
             key: 'email',
@@ -26,6 +27,20 @@ describe('tab session', () => {
             reason: 'page kept ""',
           },
         ],
+      },
+    };
+    expect(parseTabSession(stored)).toEqual(stored);
+  });
+
+  it('reads back a JA fill with the field that upgraded its locale', () => {
+    const stored = {
+      record: TEST_JA_RECORD,
+      report: {
+        pageUrl: 'http://app.localhost:5199/ja-signup.html',
+        filledAt: 1_764_300_000_000,
+        seed: TEST_JA_RECORD.seed,
+        locale: { locale: 'ja', upgrade: { from: 'en', because: 'kanaFamily' } },
+        fields: [],
       },
     };
     expect(parseTabSession(stored)).toEqual(stored);

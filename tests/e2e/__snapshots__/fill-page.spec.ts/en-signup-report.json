@@ -1,6 +1,9 @@
 {
   "page": "/en-signup.html",
   "seed": 20261128,
+  "locale": {
+    "locale": "en"
+  },
   "fields": [
     {
       "key": "firstName",

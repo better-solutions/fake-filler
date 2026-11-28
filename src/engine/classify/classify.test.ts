@@ -98,6 +98,122 @@ describe('matchLabel', () => {
   });
 });
 
+describe('matchLabel — JA', () => {
+  it.each([
+    ['氏名', 'fullName'],
+    ['お名前', 'fullName'],
+    ['お名前（漢字）', 'fullName'],
+    ['姓', 'familyName'],
+    ['苗字', 'familyName'],
+    ['名', 'givenName'],
+    ['フリガナ', 'kanaFull'],
+    ['ふりがな', 'kanaFull'],
+    ['氏名（フリガナ）', 'kanaFull'],
+    ['お名前（カナ）', 'kanaFull'],
+    ['フリガナ（姓名）', 'kanaFull'],
+    ['セイ', 'kanaFamily'],
+    ['メイ', 'kanaGiven'],
+    ['セイ（全角カナ）', 'kanaFamily'],
+    ['めい (ひらがな)', 'kanaGiven'],
+    ['姓（フリガナ）', 'kanaFamily'],
+    ['フリガナ（名）', 'kanaGiven'],
+    ['名（カナ）', 'kanaGiven'],
+    ['氏名（ローマ字）', 'romajiName'],
+    ['メールアドレス', 'email'],
+    ['メールアドレス（確認用）', 'emailConfirm'],
+    ['確認用メールアドレス', 'emailConfirm'],
+    ['メールアドレス再入力', 'emailConfirm'],
+    ['パスワード', 'password'],
+    ['パスワード（確認）', 'passwordConfirm'],
+    ['ユーザー名', 'username'],
+    ['ログインID', 'username'],
+    ['郵便番号', 'zip'],
+    ['〒', 'zip'],
+    ['都道府県', 'prefecture'],
+    ['Prefecture', 'prefecture'],
+    ['市区町村', 'city'],
+    ['町名・番地', 'street'],
+    ['住所', 'street'],
+    ['建物名・部屋番号', 'building'],
+    ['住所（フリガナ）', 'addressKana'],
+    ['電話番号', 'phone'],
+    ['携帯電話番号', 'phone'],
+    ['生年月日', 'birthdate'],
+    ['年齢', 'age'],
+    ['性別', 'gender'],
+    ['会社名', 'company'],
+    ['会社名フリガナ', 'companyKana'],
+    ['会社名（カナ）', 'companyKana'],
+    ['部署名', 'department'],
+    ['役職', 'jobTitle'],
+    ['ホームページ', 'url'],
+    ['備考', 'freeText'],
+    ['お問い合わせ内容', 'freeText'],
+    ['国', 'country'],
+    ['Last name (Kana)', 'kanaFamily'],
+    ['First name kana', 'kanaGiven'],
+    ['Name (furigana)', 'kanaFull'],
+    ['Company name (kana)', 'companyKana'],
+  ])('%s → %s', (label, fieldType) => {
+    expect(matchLabel(label)?.fieldType).toBe(fieldType);
+  });
+
+  it('prefers the most specific entry', () => {
+    // 会社名フリガナ > 会社名 > 名
+    expect(matchLabel('会社名フリガナ')?.fieldType).toBe('companyKana');
+    expect(matchLabel('会社名')?.fieldType).toBe('company');
+    expect(matchLabel('名')?.fieldType).toBe('givenName');
+    // メール(確認) > メール
+    expect(matchLabel('メール(確認)')?.fieldType).toBe('emailConfirm');
+    expect(matchLabel('メール')?.fieldType).toBe('email');
+    // 氏名 and 姓名 are whole names, not a given or family name.
+    expect(matchLabel('氏名')?.fieldType).toBe('fullName');
+    expect(matchLabel('姓名')?.fieldType).toBe('fullName');
+    expect(matchLabel('姓名（カナ）')?.fieldType).toBe('kanaFull');
+  });
+
+  it('ignores required/optional markers, ※ and brackets', () => {
+    expect(matchLabel('氏名【必須】')?.fieldType).toBe('fullName');
+    expect(matchLabel('※メールアドレス（任意）')?.fieldType).toBe('email');
+    expect(matchLabel('セイ *')?.fieldType).toBe('kanaFamily');
+  });
+
+  it('reads only romaji or 英字 tied to a name as a romaji name', () => {
+    expect(matchLabel('お名前（英字）')?.fieldType).toBe('romajiName');
+    expect(matchLabel('ローマ字')?.fieldType).toBe('romajiName');
+    expect(matchLabel('ログインID（アルファベット）')?.fieldType).toBe('username');
+    expect(matchLabel('英字')).toBeUndefined();
+  });
+
+  it('matches the short words 姓/名/セイ/メイ only as a whole word of the label', () => {
+    expect(matchLabel('名刺')).toBeUndefined();
+    expect(matchLabel('セイフティ')).toBeUndefined();
+    expect(matchLabel('メイン')).toBeUndefined();
+  });
+});
+
+describe('matchName — JA ids', () => {
+  it.each([
+    ['sei', 'familyName'],
+    ['mei', 'givenName'],
+    ['sei_kana', 'kanaFamily'],
+    ['kanaMei', 'kanaGiven'],
+    ['last_name_kana', 'kanaFamily'],
+    ['furigana', 'kanaFull'],
+    ['name_kana', 'kanaFull'],
+    ['company_kana', 'companyKana'],
+    ['pref', 'prefecture'],
+    ['todofuken', 'prefecture'],
+  ])('%s → %s', (id, fieldType) => {
+    expect(matchName(id)?.fieldType).toBe(fieldType);
+  });
+
+  it('matches sei/mei only as a whole id segment', () => {
+    expect(matchName('seisaku')).toBeUndefined();
+    expect(matchName('meiru')).toBeUndefined();
+  });
+});
+
 describe('matchName', () => {
   it('matches phrases in the joined id words', () => {
     expect(matchName('billing_first_name')?.fieldType).toBe('givenName');

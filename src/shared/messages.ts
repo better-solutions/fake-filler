@@ -1,7 +1,20 @@
 import * as v from 'valibot';
+import { FieldTypeSchema } from './field-type';
 import { parseWith } from './parse';
 import { PersonRecordSchema } from './record';
 import { FieldResultSchema } from './report';
+
+/**
+ * SW → content: report the type of every field this frame would fill, so the
+ * SW can resolve the fill's locale (a JA-only field anywhere forces JA)
+ * before it builds the person record.
+ */
+export const ClassifyFrameRequestSchema = v.object({ type: v.literal('classify-frame') });
+export type ClassifyFrameRequest = v.InferOutput<typeof ClassifyFrameRequestSchema>;
+
+/** Content → SW: the field types in one frame, skipped fields left out. */
+export const ClassifyFrameResultSchema = v.object({ fieldTypes: v.array(FieldTypeSchema) });
+export type ClassifyFrameResult = v.InferOutput<typeof ClassifyFrameResultSchema>;
 
 /** SW → content: fill every fillable field in this frame from `record`. */
 export const FillFrameRequestSchema = v.object({
@@ -16,6 +29,21 @@ export const FillFrameResultSchema = v.object({
   fields: v.array(FieldResultSchema),
 });
 export type FillFrameResult = v.InferOutput<typeof FillFrameResultSchema>;
+
+/** Every request the engine answers. */
+export const EngineRequestSchema = v.variant('type', [
+  ClassifyFrameRequestSchema,
+  FillFrameRequestSchema,
+]);
+export type EngineRequest = v.InferOutput<typeof EngineRequestSchema>;
+
+export function parseEngineRequest(input: unknown): EngineRequest | undefined {
+  return parseWith(EngineRequestSchema, input);
+}
+
+export function parseClassifyFrameResult(input: unknown): ClassifyFrameResult | undefined {
+  return parseWith(ClassifyFrameResultSchema, input);
+}
 
 export function parseFillFrameRequest(input: unknown): FillFrameRequest | undefined {
   return parseWith(FillFrameRequestSchema, input);

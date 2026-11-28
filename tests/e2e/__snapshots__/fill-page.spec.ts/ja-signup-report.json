@@ -1,0 +1,195 @@
+{
+  "page": "/ja-signup.html",
+  "seed": 20261128,
+  "locale": {
+    "locale": "ja",
+    "upgrade": {
+      "from": "en",
+      "because": "kanaFamily"
+    }
+  },
+  "fields": [
+    {
+      "key": "sei",
+      "fieldType": "familyName",
+      "decidedBy": "label",
+      "outcome": "filled",
+      "value": "上村"
+    },
+    {
+      "key": "mei",
+      "fieldType": "givenName",
+      "decidedBy": "label",
+      "outcome": "filled",
+      "value": "夏帆"
+    },
+    {
+      "key": "kana_sei",
+      "fieldType": "kanaFamily",
+      "decidedBy": "label",
+      "outcome": "filled",
+      "value": "ウエムラ"
+    },
+    {
+      "key": "kana_mei",
+      "fieldType": "kanaGiven",
+      "decidedBy": "label",
+      "outcome": "filled",
+      "value": "ナホ"
+    },
+    {
+      "key": "name_en",
+      "fieldType": "romajiName",
+      "decidedBy": "label",
+      "outcome": "filled",
+      "value": "Naho Uemura"
+    },
+    {
+      "key": "birthday",
+      "fieldType": "birthdate",
+      "decidedBy": "label",
+      "outcome": "filled",
+      "value": "1994-05-03"
+    },
+    {
+      "key": "gender",
+      "fieldType": "gender",
+      "decidedBy": "label",
+      "outcome": "filled",
+      "value": "女性"
+    },
+    {
+      "key": "email",
+      "fieldType": "email",
+      "decidedBy": "type",
+      "outcome": "filled",
+      "value": "naho.uemura74@example.jp"
+    },
+    {
+      "key": "email_confirm",
+      "fieldType": "emailConfirm",
+      "decidedBy": "label",
+      "outcome": "filled",
+      "value": "naho.uemura74@example.jp"
+    },
+    {
+      "key": "tel",
+      "fieldType": "phone",
+      "decidedBy": "type",
+      "outcome": "filled",
+      "value": "070-2617-2736"
+    },
+    {
+      "key": "zip",
+      "fieldType": "zip",
+      "decidedBy": "label",
+      "outcome": "filled",
+      "value": "767-0004"
+    },
+    {
+      "key": "pref",
+      "fieldType": "prefecture",
+      "decidedBy": "label",
+      "outcome": "filled",
+      "value": "香川県"
+    },
+    {
+      "key": "city",
+      "fieldType": "city",
+      "decidedBy": "label",
+      "outcome": "filled",
+      "value": "三豊市"
+    },
+    {
+      "key": "address1",
+      "fieldType": "street",
+      "decidedBy": "label",
+      "outcome": "filled",
+      "value": "高瀬町比地11-17"
+    },
+    {
+      "key": "address2",
+      "fieldType": "building",
+      "decidedBy": "label",
+      "outcome": "filled",
+      "value": "セントラルメゾン 710"
+    },
+    {
+      "key": "address_kana",
+      "fieldType": "addressKana",
+      "decidedBy": "label",
+      "outcome": "filled",
+      "value": "カガワケンミトヨシタカセチョウヒジ"
+    },
+    {
+      "key": "company",
+      "fieldType": "company",
+      "decidedBy": "label",
+      "outcome": "filled",
+      "value": "堀江商事株式会社"
+    },
+    {
+      "key": "company_kana",
+      "fieldType": "companyKana",
+      "decidedBy": "label",
+      "outcome": "filled",
+      "value": "ホリエショウジカブシキガイシャ"
+    },
+    {
+      "key": "busho",
+      "fieldType": "department",
+      "decidedBy": "label",
+      "outcome": "filled",
+      "value": "総務部"
+    },
+    {
+      "key": "yakushoku",
+      "fieldType": "jobTitle",
+      "decidedBy": "label",
+      "outcome": "filled",
+      "value": "担当"
+    },
+    {
+      "key": "login_id",
+      "fieldType": "username",
+      "decidedBy": "label",
+      "outcome": "filled",
+      "value": "nahou66"
+    },
+    {
+      "key": "pw",
+      "fieldType": "password",
+      "decidedBy": "type",
+      "outcome": "filled",
+      "value": "msJm6!YC@p7x"
+    },
+    {
+      "key": "pw2",
+      "fieldType": "password",
+      "decidedBy": "type",
+      "outcome": "filled",
+      "value": "msJm6!YC@p7x"
+    },
+    {
+      "key": "note",
+      "fieldType": "freeText",
+      "decidedBy": "label",
+      "outcome": "filled",
+      "value": "これはFake Fillerが入力したテスト用のサンプルテキストです。"
+    },
+    {
+      "key": "iro",
+      "fieldType": "generic",
+      "decidedBy": "generic",
+      "outcome": "generic",
+      "value": "テスト"
+    },
+    {
+      "key": "terms",
+      "fieldType": "generic",
+      "decidedBy": "generic",
+      "outcome": "generic",
+      "value": "true"
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { TEST_RECORD, withoutBuilding } from '../shared/test-record';
-import { fillFields, fillFrame } from './fill-frame';
+import { TEST_JA_RECORD, TEST_RECORD, withoutBuilding } from '../shared/test-record';
+import { classifyFrame, fillFields, fillFrame } from './fill-frame';
 import { passwordFrom } from './format/value';
 import { mount, el, first } from './test-support';
 
@@ -462,5 +462,46 @@ describe('fillFrame — from the person record', () => {
     const [result] = await fillFromRecord();
 
     expect(result).toMatchObject({ outcome: 'skipped', fieldType: 'email', decidedBy: 'label' });
+  });
+});
+
+describe('classifyFrame', () => {
+  it('lists the type of every field a fill would touch, skipped fields left out', () => {
+    mount(`
+      <form>
+        <label>メールアドレス <input name="email" type="email"></label>
+        <label>セイ <input name="kana_sei"></label>
+        <label>都道府県 <input name="pref" disabled></label>
+        <input type="hidden" name="csrf" value="x">
+        <label>好きな色 <input name="iro"></label>
+      </form>
+    `);
+    expect(classifyFrame(document)).toEqual(['email', 'kanaFamily', 'generic']);
+  });
+});
+
+describe('fillFrame — JA record', () => {
+  it('fills readings, the JA address and Japanese stand-in text', async () => {
+    const host = mount(`
+      <form>
+        <label>姓 <input name="sei"></label>
+        <label>フリガナ（ひらがな） <input name="furigana"></label>
+        <label>住所 <input name="address1"></label>
+        <label>好きな色 <input name="iro"></label>
+      </form>
+    `);
+
+    const results = await fillFrame(document, { record: TEST_JA_RECORD });
+
+    expect(el(host, '[name=sei]', HTMLInputElement).value).toBe('佐藤');
+    expect(el(host, '[name=furigana]', HTMLInputElement).value).toBe('さとう　ゆうた');
+    expect(el(host, '[name=address1]', HTMLInputElement).value).toBe('丸の内1丁目2-3');
+    expect(el(host, '[name=iro]', HTMLInputElement).value).toBe('テスト');
+    expect(results.map((r) => [r.fieldType, r.outcome])).toEqual([
+      ['familyName', 'filled'],
+      ['kanaFull', 'filled'],
+      ['street', 'filled'],
+      ['generic', 'generic'],
+    ]);
   });
 });

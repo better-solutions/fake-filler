@@ -1,11 +1,38 @@
 import { describe, expect, it } from 'vitest';
-import { parseFillFrameRequest, parseFillFrameResult } from './messages';
-import { TEST_RECORD } from './test-record';
+import {
+  parseClassifyFrameResult,
+  parseEngineRequest,
+  parseFillFrameRequest,
+  parseFillFrameResult,
+} from './messages';
+import { TEST_JA_RECORD, TEST_RECORD } from './test-record';
+
+describe('engine requests', () => {
+  it('tells a classify request from a fill request', () => {
+    expect(parseEngineRequest({ type: 'classify-frame' })).toEqual({ type: 'classify-frame' });
+    const fill = { type: 'fill-frame', record: TEST_JA_RECORD };
+    expect(parseEngineRequest(fill)).toEqual(fill);
+    expect(parseEngineRequest({ type: 'classify' })).toBeUndefined();
+  });
+});
+
+describe('classify-frame result', () => {
+  it('accepts the field types the frame holds', () => {
+    const result = { fieldTypes: ['kanaFamily', 'email', 'generic'] };
+    expect(parseClassifyFrameResult(result)).toEqual(result);
+  });
+
+  it('rejects an unknown field type', () => {
+    expect(parseClassifyFrameResult({ fieldTypes: ['iban'] })).toBeUndefined();
+  });
+});
 
 describe('fill-frame request', () => {
-  it('accepts a request carrying the person record', () => {
+  it('accepts a request carrying the person record, EN or JA', () => {
     const request = { type: 'fill-frame', record: TEST_RECORD };
     expect(parseFillFrameRequest(request)).toEqual(request);
+    const ja = { type: 'fill-frame', record: TEST_JA_RECORD };
+    expect(parseFillFrameRequest(ja)).toEqual(ja);
   });
 
   it.each([

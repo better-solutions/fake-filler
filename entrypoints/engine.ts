@@ -1,7 +1,11 @@
 import { browser } from 'wxt/browser';
 import { defineUnlistedScript } from 'wxt/utils/define-unlisted-script';
-import { fillFrame } from '../src/engine/fill-frame';
-import { parseFillFrameRequest, type FillFrameResult } from '../src/shared/messages';
+import { classifyFrame, fillFrame } from '../src/engine/fill-frame';
+import {
+  parseEngineRequest,
+  type ClassifyFrameResult,
+  type FillFrameResult,
+} from '../src/shared/messages';
 
 /** Set on the frame's isolated world so re-injection on the next fill adds no second listener. */
 const LOADED_FLAG = Symbol.for('fake-filler.engine');
@@ -11,8 +15,13 @@ export default defineUnlistedScript(() => {
   Reflect.set(globalThis, LOADED_FLAG, true);
 
   browser.runtime.onMessage.addListener((message: unknown, _sender, sendResponse) => {
-    const request = parseFillFrameRequest(message);
+    const request = parseEngineRequest(message);
     if (request === undefined) return false;
+    if (request.type === 'classify-frame') {
+      const result: ClassifyFrameResult = { fieldTypes: classifyFrame(document) };
+      sendResponse(result);
+      return false;
+    }
     fillFrame(document, { record: request.record }).then(
       (fields) => {
         const result: FillFrameResult = { url: location.href, fields };

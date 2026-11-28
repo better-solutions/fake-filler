@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Classification, FieldType, FormatHints } from '../../shared/field-type';
-import { TEST_RECORD, withoutBuilding } from '../../shared/test-record';
+import { TEST_JA_RECORD, TEST_RECORD, withoutBuilding } from '../../shared/test-record';
 import { passwordFrom, valueFor, type Control } from './value';
 
 const text = (inputType = 'text'): Control => ({ kind: 'text', inputType });
@@ -95,6 +95,65 @@ describe('valueFor — EN record', () => {
 
   it('has no building value when the record has no building line', () => {
     expect(valueFor(withoutBuilding(TEST_RECORD), as('building'), text())).toBeUndefined();
+  });
+});
+
+describe('valueFor — JA record', () => {
+  it.each<[FieldType, string]>([
+    ['fullName', '佐藤　優太'],
+    ['familyName', '佐藤'],
+    ['givenName', '優太'],
+    ['kanaFull', 'サトウ　ユウタ'],
+    ['kanaFamily', 'サトウ'],
+    ['kanaGiven', 'ユウタ'],
+    ['romajiName', 'Yuta Sato'],
+    ['email', 'yuta.sato42@example.jp'],
+    ['emailConfirm', 'yuta.sato42@example.jp'],
+    ['username', 'yutas417'],
+    ['phone', '090-1234-5678'],
+    ['zip', '100-0005'],
+    ['prefecture', '東京都'],
+    ['state', '東京都'],
+    ['city', '千代田区'],
+    ['street', '丸の内1丁目2-3'],
+    ['building', 'サンハイツ 203'],
+    ['addressKana', 'トウキョウトチヨダクマルノウチ'],
+    ['country', '日本'],
+    ['age', '36'],
+    ['gender', '男性'],
+    ['company', '株式会社山田商事'],
+    ['companyKana', 'カブシキガイシャヤマダショウジ'],
+    ['department', '営業部'],
+    ['jobTitle', '課長'],
+    ['url', 'https://example.jp/yutas417'],
+  ])('%s → %s', (fieldType, want) => {
+    expect(valueFor(TEST_JA_RECORD, as(fieldType), text())).toBe(want);
+  });
+
+  it('renders kana in hiragana when the label asks for ひらがな', () => {
+    const hiragana = hints({ script: 'hiragana' });
+    expect(valueFor(TEST_JA_RECORD, as('kanaFull', hiragana), text())).toBe('さとう　ゆうた');
+    expect(valueFor(TEST_JA_RECORD, as('kanaFamily', hiragana), text())).toBe('さとう');
+    expect(valueFor(TEST_JA_RECORD, as('companyKana', hiragana), text())).toBe(
+      'かぶしきがいしゃやまだしょうじ',
+    );
+  });
+
+  it('uses year-first dates in text fields', () => {
+    expect(valueFor(TEST_JA_RECORD, as('birthdate'), text())).toBe('1990/04/05');
+    expect(valueFor(TEST_JA_RECORD, as('birthdate'), text('date'))).toBe('1990-04-05');
+  });
+
+  it('writes free text in Japanese', () => {
+    expect(valueFor(TEST_JA_RECORD, as('freeText'), text())).toMatch(/^[ぁ-んァ-ヶ一-龠].+。$/);
+  });
+
+  it('has no building value when the record has no building line', () => {
+    expect(valueFor(withoutBuilding(TEST_JA_RECORD), as('building'), text())).toBeUndefined();
+  });
+
+  it('has no value for an unclassified field', () => {
+    expect(valueFor(TEST_JA_RECORD, as('generic'), text())).toBeUndefined();
   });
 });
 

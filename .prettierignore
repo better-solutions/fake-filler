@@ -8,3 +8,7 @@ pnpm-lock.yaml
 .vitest/
 # Snapshots are written by the test runners and compared byte for byte.
 tests/e2e/__snapshots__/
+# Vendored upstream data and the JSON generated from it are kept byte for byte.
+data/ja/*.yml
+data/ja/*.csv
+src/generate/ja/data/

@@ -98,3 +98,150 @@ exports[`generate (EN) > matches the snapshot for seed 20261128 1`] = `
   "username": "janessar273",
 }
 `;
+
+exports[`generate (JA) > matches the snapshot for seed 1 1`] = `
+{
+  "address": {
+    "block": "16-20",
+    "building": "サンハイツ 711",
+    "city": "栗原市",
+    "cityKana": "クリハラシ",
+    "country": "日本",
+    "prefecture": "宮城県",
+    "prefectureCode": 4,
+    "prefectureKana": "ミヤギケン",
+    "town": "瀬峰坂ノ下前北",
+    "townKana": "セミネサカノシタマエキタ",
+    "zip": "989-4585",
+  },
+  "age": 28,
+  "birthdate": "1998-10-12",
+  "company": {
+    "department": "営業部",
+    "jobTitle": "係長",
+    "kana": "ユウゲンガイシャイシイデンキ",
+    "name": "有限会社石井電機",
+  },
+  "email": "yukihiko.nagao49@example.jp",
+  "gender": "male",
+  "landline": "022-579-6910",
+  "locale": "ja",
+  "name": {
+    "family": "長尾",
+    "full": "長尾　由紀彦",
+    "given": "由紀彦",
+    "kana": {
+      "family": "ナガオ",
+      "full": "ナガオ　ユキヒコ",
+      "given": "ユキヒコ",
+    },
+    "romaji": {
+      "family": "Nagao",
+      "full": "Yukihiko Nagao",
+      "given": "Yukihiko",
+    },
+  },
+  "passwordSeed": 2976905664,
+  "phone": "090-1417-6900",
+  "seed": 1,
+  "username": "yukihikon36",
+}
+`;
+
+exports[`generate (JA) > matches the snapshot for seed 42 1`] = `
+{
+  "address": {
+    "block": "6-9",
+    "building": "パークメゾン 812",
+    "city": "磐田市",
+    "cityKana": "イワタシ",
+    "country": "日本",
+    "prefecture": "静岡県",
+    "prefectureCode": 22,
+    "prefectureKana": "シズオカケン",
+    "town": "掛塚",
+    "townKana": "カケツカ",
+    "zip": "438-0234",
+  },
+  "age": 25,
+  "birthdate": "2001-07-18",
+  "company": {
+    "department": "広報部",
+    "jobTitle": "係長",
+    "kana": "ミズノセイサクショカブシキガイシャ",
+    "name": "水野製作所株式会社",
+  },
+  "email": "shizuku.nagano34@example.jp",
+  "gender": "female",
+  "landline": "054-358-0932",
+  "locale": "ja",
+  "name": {
+    "family": "長野",
+    "full": "長野　静来",
+    "given": "静来",
+    "kana": {
+      "family": "ナガノ",
+      "full": "ナガノ　シズク",
+      "given": "シズク",
+    },
+    "romaji": {
+      "family": "Nagano",
+      "full": "Shizuku Nagano",
+      "given": "Shizuku",
+    },
+  },
+  "passwordSeed": 4241329994,
+  "phone": "070-5586-6527",
+  "seed": 42,
+  "username": "shizukun514",
+}
+`;
+
+exports[`generate (JA) > matches the snapshot for seed 20261128 1`] = `
+{
+  "address": {
+    "block": "11-17",
+    "building": "セントラルメゾン 710",
+    "city": "三豊市",
+    "cityKana": "ミトヨシ",
+    "country": "日本",
+    "prefecture": "香川県",
+    "prefectureCode": 37,
+    "prefectureKana": "カガワケン",
+    "town": "高瀬町比地",
+    "townKana": "タカセチョウヒジ",
+    "zip": "767-0004",
+  },
+  "age": 32,
+  "birthdate": "1994-05-03",
+  "company": {
+    "department": "総務部",
+    "jobTitle": "担当",
+    "kana": "ホリエショウジカブシキガイシャ",
+    "name": "堀江商事株式会社",
+  },
+  "email": "naho.uemura74@example.jp",
+  "gender": "female",
+  "landline": "087-607-7078",
+  "locale": "ja",
+  "name": {
+    "family": "上村",
+    "full": "上村　夏帆",
+    "given": "夏帆",
+    "kana": {
+      "family": "ウエムラ",
+      "full": "ウエムラ　ナホ",
+      "given": "ナホ",
+    },
+    "romaji": {
+      "family": "Uemura",
+      "full": "Naho Uemura",
+      "given": "Naho",
+    },
+  },
+  "passwordSeed": 3438452241,
+  "phone": "070-2617-2736",
+  "seed": 20261128,
+  "username": "nahou66",
+}
+`;

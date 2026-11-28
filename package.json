@@ -13,6 +13,7 @@
     "dev": "wxt",
     "build": "wxt build",
     "build:e2e": "wxt build --mode e2e",
+    "data:ja:curate": "node --experimental-strip-types scripts/ja-data/curate.ts",
     "fixtures": "vite --config fixtures/vite.config.ts",
     "typecheck": "tsc --noEmit && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
     "lint": "eslint . && prettier --check .",

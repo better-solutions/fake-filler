@@ -1,5 +1,6 @@
 <script lang="ts">
   import { browser } from 'wxt/browser';
+  import { describeLocale } from '../../src/shared/locale';
   import { tabIdFromSearch } from '../../src/shared/popup-tab';
   import type { FieldOutcome, FillReport } from '../../src/shared/report';
 
@@ -84,8 +85,11 @@
       <h2 class="text-xs text-slate-500">
         Last fill · <span data-testid="report-page">{pagePath(view.report.pageUrl)}</span>
       </h2>
-      <p class="mb-2 text-xs text-slate-500">
+      <p class="text-xs text-slate-500">
         Seed <span class="font-mono" data-testid="report-seed">{view.report.seed}</span>
+      </p>
+      <p class="mb-2 text-xs text-slate-500">
+        Locale <span data-testid="report-locale">{describeLocale(view.report.locale)}</span>
       </p>
       {#if view.report.fields.length === 0}
         <p class="text-slate-500">No fields found.</p>

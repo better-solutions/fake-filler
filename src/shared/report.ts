@@ -1,5 +1,6 @@
 import * as v from 'valibot';
 import { DecidedBySchema, FieldPartSchema, FieldTypeSchema } from './field-type';
+import { LocaleDecisionSchema } from './locale';
 import { SeedSchema } from './record';
 
 /**
@@ -43,6 +44,8 @@ export const FillReportSchema = v.object({
   filledAt: v.number(),
   /** The person record's seed: the same seed rebuilds the same person. */
   seed: SeedSchema,
+  /** The fill's locale, and the field that upgraded it to JA if one did. */
+  locale: LocaleDecisionSchema,
   fields: v.array(FieldResultSchema),
 });
 export type FillReport = v.InferOutput<typeof FillReportSchema>;

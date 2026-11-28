@@ -1,4 +1,5 @@
 import type { FieldType } from '../shared/field-type';
+import type { Locale } from '../shared/locale';
 import type { PersonRecord } from '../shared/record';
 import type { FieldResult } from '../shared/report';
 import { detectFields, driverOf, type Field, type Target } from './detect';
@@ -17,8 +18,22 @@ export interface FillOptions {
   pick?: Pick;
 }
 
-/** What an unclassified text field gets; typed inputs get a value their type accepts. */
-export const GENERIC_TEXT = 'Lorem ipsum';
+/** What an unclassified text field gets, per locale; typed inputs get a value their type accepts. */
+export const GENERIC_TEXT = { en: 'Lorem ipsum', ja: 'テスト' } as const satisfies Record<
+  Locale,
+  string
+>;
+
+/**
+ * The type of every field in this frame that a fill would touch (skipped
+ * fields left out), in document order. The SW resolves the fill's locale
+ * from these before it builds the person record.
+ */
+export function classifyFrame(doc: Document): FieldType[] {
+  return detectFields(doc)
+    .filter((field) => field.skip === undefined)
+    .map((field) => field.classification.fieldType);
+}
 
 /**
  * Fill every field in one frame's document from the person record, one at a
@@ -29,6 +44,7 @@ export function fillFrame(doc: Document, { record, pick }: FillOptions): Promise
     doc,
     (field) => valueFor(record, field.classification, controlOf(field.target)),
     pick,
+    GENERIC_TEXT[record.locale],
   );
 }
 
@@ -43,15 +59,21 @@ export async function fillFields(
   doc: Document,
   wantOf: WantOf,
   pick: Pick = randomPick,
+  genericText: string = GENERIC_TEXT.en,
 ): Promise<FieldResult[]> {
   const results: FieldResult[] = [];
   for (const field of detectFields(doc)) {
-    results.push(await fillField(field, wantOf, pick));
+    results.push(await fillField(field, wantOf, pick, genericText));
   }
   return results;
 }
 
-async function fillField(field: Field, wantOf: WantOf, pick: Pick): Promise<FieldResult> {
+async function fillField(
+  field: Field,
+  wantOf: WantOf,
+  pick: Pick,
+  genericText: string,
+): Promise<FieldResult> {
   const { fieldType, part, decidedBy } = field.classification;
   const head = {
     key: field.key,
@@ -66,7 +88,8 @@ async function fillField(field: Field, wantOf: WantOf, pick: Pick): Promise<Fiel
   }
   const want = wantOf(field);
   try {
-    const result = await drive(field.target, { want: want ?? '', pick }, want === undefined);
+    const generic = want === undefined ? genericText : undefined;
+    const result = await drive(field.target, { want: want ?? '', pick }, generic);
     return { ...head, ...(want === undefined ? asGeneric(result, fieldType) : result) };
   } catch (error) {
     return { ...head, outcome: 'failed', value: '', reason: `threw: ${String(error)}` };
@@ -91,16 +114,20 @@ function asGeneric<T extends DriverResult>(result: T, fieldType: FieldType): T {
 
 /**
  * Drive one field; a widget result may override the driver (generic fallback).
- * A `generic` text field gets a stand-in its input type accepts.
+ * A text field with no wanted value gets `genericText`, or a stand-in its
+ * input type accepts.
  */
 function drive(
   target: Target,
   ctx: DriveContext,
-  generic: boolean,
+  genericText: string | undefined,
 ): Promise<DriverResult & { driver?: string }> {
   switch (target.kind) {
     case 'text':
-      return fillText(target.el, generic ? placeholderFor(target.el, GENERIC_TEXT) : ctx.want);
+      return fillText(
+        target.el,
+        genericText === undefined ? ctx.want : placeholderFor(target.el, genericText),
+      );
     case 'checkbox':
       return fillCheckbox(target.el, true);
     case 'radio':

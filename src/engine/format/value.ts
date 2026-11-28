@@ -1,6 +1,8 @@
 import type { Classification } from '../../shared/field-type';
+import { toHiragana } from '../../shared/kana';
+import type { Locale } from '../../shared/locale';
 import { createRng } from '../../shared/prng';
-import type { PersonRecord } from '../../shared/record';
+import type { EnRecord, JaRecord, PersonRecord } from '../../shared/record';
 
 /**
  * The format step, first cut: render a canonical person-record value for one
@@ -17,25 +19,23 @@ export type Control =
 
 export function valueFor(
   record: PersonRecord,
-  { fieldType, part, formatHints }: Classification,
+  classification: Classification,
   control: Control,
 ): string | undefined {
+  return record.locale === 'ja'
+    ? jaValue(record, classification, control)
+    : enValue(record, classification, control);
+}
+
+function enValue(record: EnRecord, c: Classification, control: Control): string | undefined {
   const { name, address, company } = record;
-  switch (fieldType) {
+  switch (c.fieldType) {
     case 'fullName':
       return name.full;
     case 'givenName':
       return name.given;
     case 'familyName':
       return name.family;
-    case 'email':
-    case 'emailConfirm':
-      return record.email;
-    case 'username':
-      return record.username;
-    case 'password':
-    case 'passwordConfirm':
-      return passwordFrom(record.passwordSeed);
     case 'phone':
       return record.phone;
     case 'zip':
@@ -51,12 +51,6 @@ export function valueFor(
       return address.building;
     case 'country':
       return address.country;
-    case 'birthdate':
-      return part === undefined
-        ? renderDate(record.birthdate, control, formatHints.datePattern)
-        : datePart(record.birthdate, part);
-    case 'age':
-      return String(record.age);
     case 'gender':
       return record.gender === 'male' ? 'Male' : 'Female';
     case 'company':
@@ -68,25 +62,106 @@ export function valueFor(
     case 'url':
       return `https://example.com/${record.username}`;
     case 'freeText':
-      return FREE_TEXT;
+      return FREE_TEXT.en;
+    default:
+      return sharedValue(record, c, control, DEFAULT_DATE_PATTERN.en);
+  }
+}
+
+function jaValue(record: JaRecord, c: Classification, control: Control): string | undefined {
+  const { name, address, company } = record;
+  const kana = (katakana: string): string =>
+    c.formatHints.script === 'hiragana' ? toHiragana(katakana) : katakana;
+  switch (c.fieldType) {
+    case 'fullName':
+      return name.full;
+    case 'givenName':
+      return name.given;
+    case 'familyName':
+      return name.family;
     case 'kanaFull':
+      return kana(name.kana.full);
     case 'kanaFamily':
+      return kana(name.kana.family);
     case 'kanaGiven':
+      return kana(name.kana.given);
     case 'romajiName':
+      return name.romaji.full;
+    case 'phone':
+      return record.phone;
+    case 'zip':
+      return address.zip;
     case 'prefecture':
+    case 'state':
+      return address.prefecture;
+    case 'city':
+      return address.city;
+    case 'street':
+      return `${address.town}${address.block}`;
+    case 'building':
+      return address.building;
     case 'addressKana':
+      return kana(`${address.prefectureKana}${address.cityKana}${address.townKana}`);
+    case 'country':
+      return address.country;
+    case 'gender':
+      return record.gender === 'male' ? '男性' : '女性';
+    case 'company':
+      return company.name;
     case 'companyKana':
-    case 'generic':
+      return kana(company.kana);
+    case 'department':
+      return company.department;
+    case 'jobTitle':
+      return company.jobTitle;
+    case 'url':
+      return `https://example.jp/${record.username}`;
+    case 'freeText':
+      return FREE_TEXT.ja;
+    default:
+      return sharedValue(record, c, control, DEFAULT_DATE_PATTERN.ja);
+  }
+}
+
+/** Values every locale renders the same way; `undefined` for anything else. */
+function sharedValue(
+  record: PersonRecord,
+  { fieldType, part, formatHints }: Classification,
+  control: Control,
+  datePattern: string,
+): string | undefined {
+  switch (fieldType) {
+    case 'email':
+    case 'emailConfirm':
+      return record.email;
+    case 'username':
+      return record.username;
+    case 'password':
+    case 'passwordConfirm':
+      return passwordFrom(record.passwordSeed);
+    case 'birthdate':
+      return part === undefined
+        ? renderDate(record.birthdate, control, formatHints.datePattern ?? datePattern)
+        : datePart(record.birthdate, part);
+    case 'age':
+      return String(record.age);
+    default:
       return undefined;
   }
 }
 
-const FREE_TEXT = 'This is sample text entered by Fake Filler for testing.';
+const FREE_TEXT = {
+  en: 'This is sample text entered by Fake Filler for testing.',
+  ja: 'これはFake Fillerが入力したテスト用のサンプルテキストです。',
+} as const satisfies Record<Locale, string>;
 
-/** US order for free-text dates unless the label spells out a pattern. */
-const DEFAULT_DATE_PATTERN = 'mm/dd/yyyy';
+/** Free-text dates: US order in EN, year first in JA, unless the label spells a pattern. */
+const DEFAULT_DATE_PATTERN = {
+  en: 'mm/dd/yyyy',
+  ja: 'yyyy/mm/dd',
+} as const satisfies Record<Locale, string>;
 
-function renderDate(iso: string, control: Control, pattern: string | undefined): string {
+function renderDate(iso: string, control: Control, pattern: string): string {
   if (control.kind === 'choice') return iso;
   switch (control.inputType) {
     case 'date':
@@ -97,10 +172,7 @@ function renderDate(iso: string, control: Control, pattern: string | undefined):
       return `${iso}T09:00`;
     default: {
       const [yyyy = '', mm = '', dd = ''] = iso.split('-');
-      return (pattern ?? DEFAULT_DATE_PATTERN)
-        .replace('yyyy', yyyy)
-        .replace('mm', mm)
-        .replace('dd', dd);
+      return pattern.replace('yyyy', yyyy).replace('mm', mm).replace('dd', dd);
     }
   }
 }
