@@ -50,6 +50,7 @@ export default defineConfig({
         'angular-form': `${root}angular-form.html`,
         'react-widgets': `${root}react-widgets.html`,
         'vue-widgets': `${root}vue-widgets.html`,
+        'date-widgets': `${root}date-widgets.html`,
       },
     },
   },

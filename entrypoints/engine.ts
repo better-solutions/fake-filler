@@ -6,14 +6,24 @@ import { showOutlines } from '../src/engine/overlay';
 import { revealField } from '../src/engine/reveal';
 import { resolveScope } from '../src/engine/scope';
 import { isHTMLElement } from '../src/engine/dom';
+import { mainWorldVia } from '../src/engine/main-world';
 import { useShadowRoots } from '../src/engine/walk';
 import {
   parseEngineRequest,
+  parseFlatpickrSetDateResult,
   type ClassifyFrameResult,
+  type FlatpickrSetDateRequest,
   type FillFrameRequest,
   type FillFrameResult,
   type RevealFieldResult,
 } from '../src/shared/messages';
+
+/** flatpickr's date is set by the SW in this frame's MAIN world; the engine only marks the input. */
+const mainWorld = mainWorldVia(async (mark, iso) => {
+  const request: FlatpickrSetDateRequest = { type: 'flatpickr-set-date', mark, iso };
+  const reply = parseFlatpickrSetDateResult(await browser.runtime.sendMessage(request));
+  return reply?.outcome ?? 'no reply from the extension';
+});
 
 /** Set on the frame's isolated world so re-injection on the next fill adds no second listener. */
 const LOADED_FLAG = Symbol.for('fake-filler.engine');
@@ -25,6 +35,7 @@ async function fill(request: FillFrameRequest): Promise<FillFrameResult> {
     record: request.record,
     format: request.options,
     inScope,
+    mainWorld,
   });
   const byKey = new Map(detectFields(root).map((field) => [field.key, field.el]));
   showOutlines(

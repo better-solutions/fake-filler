@@ -93,6 +93,7 @@ export function detectFields(doc: FieldRoot): Field[] {
     skip: string | undefined,
   ): void => {
     owned.push(root);
+    if (target.kind === 'widget') owned.push(...(target.adapter.companions?.(root) ?? []));
     candidates.push({ el: root, target, label, classification, skip });
   };
 
@@ -109,19 +110,22 @@ export function detectFields(doc: FieldRoot): Field[] {
   }
   for (const adapter of ADAPTERS) {
     for (const root of select(adapter.rootSelector).filter(free)) {
-      const box = adapter.combobox(root);
-      const label = adapter.labelOf(root) || (box === null ? '' : labelOf(box));
-      const disabled = adapter.isDisabled(root) || (box !== null && isDisabled(box));
-      const classification = classifyElement(box ?? root, {
+      // A date widget is classified by its text input; the rest by their combobox.
+      const dateInput = adapter.date?.input(root) ?? null;
+      const control = adapter.combobox(root) ?? dateInput;
+      const label = adapter.labelOf(root) || (control === null ? '' : labelOf(control));
+      const disabled = adapter.isDisabled(root) || (control !== null && isDisabled(control));
+      const classification = classifyElement(control ?? root, {
         labels: [adapter.labelOf(root)],
-        names: [widgetKeyBase(root) ?? ''],
+        names: [widgetKeyBase(root, adapter) ?? ''],
       });
+      const readOnly = dateInput !== null && dateInput.readOnly && !adapter.date?.readOnlyOk;
       claim(
         root,
         { kind: 'widget', adapter, root },
         label,
         classification,
-        widgetSkip(root, disabled),
+        readOnly && !disabled ? 'readonly' : widgetSkip(root, disabled),
       );
     }
   }
@@ -177,9 +181,15 @@ function widgetSkip(root: HTMLElement, disabled: boolean): string | undefined {
  * A widget's key base: the name of the form input it carries (what the page
  * submits), else the id of its combobox or root.
  */
-function widgetKeyBase(root: HTMLElement): string | undefined {
+function widgetKeyBase(root: HTMLElement, adapter?: WidgetAdapter): string | undefined {
+  const own = root.getAttribute('name');
+  if (isInput(root) && own) return own;
+  const companion = adapter?.companions?.(root)[0]?.getAttribute('name');
+  if (companion) return companion;
   const named = root.querySelector('input[name]:not([name=""])')?.getAttribute('name');
   if (named) return named;
+  const dateInput = adapter?.date?.input(root);
+  if (dateInput?.id) return dateInput.id;
   const box = root.matches('[role=combobox]') ? root : root.querySelector('[role=combobox][id]');
   return [box?.id, root.id].find((id) => id !== undefined && id !== '');
 }
@@ -255,7 +265,7 @@ function groupLabel(group: readonly HTMLInputElement[]): string {
 
 function keyBase(el: HTMLElement, target: Target, index: number): string {
   if (target.kind === 'widget' || target.kind === 'unsupported') {
-    const base = widgetKeyBase(el);
+    const base = widgetKeyBase(el, target.kind === 'widget' ? target.adapter : undefined);
     if (base !== undefined) return base;
   }
   if (el.id) return el.id;

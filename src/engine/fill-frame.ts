@@ -9,6 +9,7 @@ import {
   randomPick,
   type DriveContext,
   type DriverResult,
+  type MainWorld,
   type Pick,
   type Wanted,
 } from './outcome';
@@ -19,6 +20,7 @@ import {
   type FormatOptions,
   type Formatted,
 } from './format/format';
+import { ISO_DATE } from './format/date-format';
 import { choiceFor, type Control } from './format/value';
 import type { WidgetAdapter } from './widgets/adapters';
 import { fillGenericCombobox } from './widgets/generic-aria';
@@ -32,6 +34,8 @@ export interface FillOptions {
   format?: FormatOptions | undefined;
   /** Which detected fields this fill touches; every field when unset. */
   inScope?: InScope | undefined;
+  /** Reaches the page's MAIN world (flatpickr); such widgets fail without it. */
+  mainWorld?: MainWorld | undefined;
 }
 
 /** Whether one detected field belongs to the fill's scope. */
@@ -64,7 +68,7 @@ export function classifyFrame(doc: FieldRoot, inScope: InScope = EVERY_FIELD): T
  */
 export function fillFrame(
   doc: FieldRoot,
-  { record, pick, format, inScope }: FillOptions,
+  { record, pick, format, inScope, mainWorld }: FillOptions,
 ): Promise<FieldResult[]> {
   let siblings: SiblingTypes | undefined;
   // What the first password / email field got, so its confirm field gets the same.
@@ -85,6 +89,8 @@ export function fillFrame(
         ...(format === undefined ? {} : { options: format }),
       });
       if (formatted === undefined) return undefined;
+      // A date widget holding something other than a date is filled with the generic date.
+      if (control === DATE_CONTROL && !ISO_DATE.test(formatted.value)) return undefined;
       if (sharedKey !== undefined) shared.set(sharedKey, formatted.value);
       const asked = askedOf(formatted);
       return control.kind === 'choice' ? { ...asked, ...choiceFor(record, classification) } : asked;
@@ -92,6 +98,7 @@ export function fillFrame(
     pick,
     GENERIC_TEXT[record.locale],
     inScope,
+    mainWorld,
   );
 }
 
@@ -166,12 +173,15 @@ export async function fillFields(
   pick: Pick = randomPick,
   genericText: string = GENERIC_TEXT.en,
   inScope: InScope = EVERY_FIELD,
+  mainWorld?: MainWorld,
 ): Promise<FieldResult[]> {
   const results: FieldResult[] = [];
   // Every field stays visible to `wantOf`, so siblings outside the scope still shape values.
   const fields = detectFields(doc);
   for (const field of fields.filter(inScope)) {
-    results.push(await fillField(field, (f) => wantOf(f, fields), pick, genericText));
+    results.push(
+      await fillField(field, (f) => wantOf(f, fields), { pick, mainWorld }, genericText),
+    );
   }
   return results;
 }
@@ -179,7 +189,7 @@ export async function fillFields(
 async function fillField(
   field: Field,
   wantOf: (field: Field) => string | Asked | undefined,
-  pick: Pick,
+  { pick, mainWorld }: { pick: Pick; mainWorld: MainWorld | undefined },
   genericText: string,
 ): Promise<FieldResult> {
   const { fieldType, part, decidedBy } = field.classification;
@@ -201,7 +211,11 @@ async function fillField(
     asked ?? askedOf(genericValue(controlOf(target), constraintsOf(target), genericText));
   try {
     const { adjusted, invalid, ...ctx } = wanted;
-    const driven = await drive(target, { ...ctx, pick });
+    const driven = await drive(target, {
+      ...ctx,
+      pick,
+      ...(mainWorld === undefined ? {} : { mainWorld }),
+    });
     const result = asked === undefined ? asGeneric(driven, fieldType) : driven;
     if (result.outcome === 'failed') return { ...head, ...result };
     return {
@@ -250,7 +264,11 @@ function controlElementOf(target: Target): HTMLElement | undefined {
     case 'radio':
       return target.group[0];
     case 'widget':
-      return target.adapter.combobox(target.root) ?? target.root;
+      return (
+        target.adapter.combobox(target.root) ??
+        target.adapter.date?.input(target.root) ??
+        target.root
+      );
     case 'generic-aria':
       return target.combobox;
     case 'unsupported':
@@ -258,7 +276,11 @@ function controlElementOf(target: Target): HTMLElement | undefined {
   }
 }
 
+/** A date widget takes the ISO date, like a native `type=date`; its adapter renders it. */
+const DATE_CONTROL: Control = { kind: 'text', inputType: 'date' };
+
 function controlOf(target: Target): Control {
+  if (target.kind === 'widget' && target.adapter.date !== undefined) return DATE_CONTROL;
   if (target.kind !== 'text') return { kind: 'choice' };
   const { el } = target;
   return { kind: 'text', inputType: isTextArea(el) ? 'textarea' : el.type };

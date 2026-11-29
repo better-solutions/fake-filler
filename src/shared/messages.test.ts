@@ -4,6 +4,8 @@ import {
   parseEngineRequest,
   parseFillFrameRequest,
   parseFillFrameResult,
+  parseFlatpickrSetDateRequest,
+  parseFlatpickrSetDateResult,
   parseRevealFieldResult,
 } from './messages';
 import { TEST_JA_RECORD, TEST_RECORD } from './test-record';
@@ -133,5 +135,15 @@ describe('reveal-field', () => {
   it('answers whether the field was found', () => {
     expect(parseRevealFieldResult({ found: false })).toEqual({ found: false });
     expect(parseRevealFieldResult({})).toBeUndefined();
+  });
+});
+
+describe('flatpickr-set-date', () => {
+  it('carries the mark and an ISO date', () => {
+    const request = { type: 'flatpickr-set-date', mark: 'abc', iso: '1990-04-05' };
+    expect(parseFlatpickrSetDateRequest(request)).toEqual(request);
+    expect(parseFlatpickrSetDateRequest({ ...request, iso: '04/05/1990' })).toBeUndefined();
+    expect(parseFlatpickrSetDateResult({ outcome: 'set' })).toEqual({ outcome: 'set' });
+    expect(parseFlatpickrSetDateResult(null)).toBeUndefined();
   });
 });

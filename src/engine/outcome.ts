@@ -24,9 +24,20 @@ export interface Wanted {
   avoid?: readonly string[];
 }
 
+/**
+ * What the engine asks of the page's MAIN world, through the SW. Only
+ * flatpickr needs it: its state lives on the instance, out of reach of the
+ * isolated world. `'set'` on success, else why not.
+ */
+export interface MainWorld {
+  flatpickrSetDate(input: HTMLElement, iso: string): Promise<string>;
+}
+
 /** Everything a driver needs besides the field itself. */
 export interface DriveContext extends Wanted {
   pick: Pick;
+  /** Absent where no MAIN-world access is wired (a widget needing it then fails). */
+  mainWorld?: MainWorld;
 }
 
 /**

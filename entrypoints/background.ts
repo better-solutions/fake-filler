@@ -4,10 +4,16 @@ import { clearBadge } from '../src/background/badge';
 import { TOP_FRAME_ID } from '../src/background/engine';
 import { createMenus, onCommand, onMenuClick } from '../src/background/entry-points';
 import { forgetTab } from '../src/background/fill';
+import { flatpickrSetDate } from '../src/background/main-world';
 import type { FillPins } from '../src/background/fill';
 import { installTestHook, type TestFillOptions } from '../src/background/test-hook';
 import { COMMANDS } from '../src/shared/actions';
-import { parseRefillRequest, type RefillResult } from '../src/shared/messages';
+import {
+  parseFlatpickrSetDateRequest,
+  parseRefillRequest,
+  type FlatpickrSetDateResult,
+  type RefillResult,
+} from '../src/shared/messages';
 import { parseTabSession, tabSessionKey } from '../src/shared/session';
 
 function logFailure(error: unknown): void {
@@ -69,6 +75,21 @@ export default defineBackground(() => {
         },
       );
     // Keep the channel open until the fill finishes.
+    return true;
+  });
+
+  // An engine mid-fill asks for flatpickr's date to be set in its frame's MAIN world.
+  browser.runtime.onMessage.addListener((message: unknown, sender, sendResponse) => {
+    const request = parseFlatpickrSetDateRequest(message);
+    const tabId = sender.tab?.id;
+    if (request === undefined || tabId === undefined) return false;
+    void flatpickrSetDate(tabId, sender.frameId ?? TOP_FRAME_ID, request)
+      .catch((error: unknown) => `MAIN-world call failed: ${String(error)}`)
+      .then((outcome) => {
+        const reply: FlatpickrSetDateResult = { outcome };
+        sendResponse(reply);
+      });
+    // Keep the channel open until the MAIN-world call returns.
     return true;
   });
 

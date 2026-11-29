@@ -110,3 +110,26 @@ export function parseRefillRequest(input: unknown): RefillRequest | undefined {
 export function parseRefillResult(input: unknown): RefillResult | undefined {
   return parseWith(RefillResultSchema, input);
 }
+
+/**
+ * Engine → SW: set the flatpickr date on the element the engine marked with
+ * `mark`, in the MAIN world of the frame that sent this.
+ */
+export const FlatpickrSetDateRequestSchema = v.object({
+  type: v.literal('flatpickr-set-date'),
+  mark: v.string(),
+  iso: v.pipe(v.string(), v.isoDate()),
+});
+export type FlatpickrSetDateRequest = v.InferOutput<typeof FlatpickrSetDateRequestSchema>;
+
+/** SW → engine: `'set'`, else why the date was not set. */
+export const FlatpickrSetDateResultSchema = v.object({ outcome: v.string() });
+export type FlatpickrSetDateResult = v.InferOutput<typeof FlatpickrSetDateResultSchema>;
+
+export function parseFlatpickrSetDateRequest(input: unknown): FlatpickrSetDateRequest | undefined {
+  return parseWith(FlatpickrSetDateRequestSchema, input);
+}
+
+export function parseFlatpickrSetDateResult(input: unknown): FlatpickrSetDateResult | undefined {
+  return parseWith(FlatpickrSetDateResultSchema, input);
+}

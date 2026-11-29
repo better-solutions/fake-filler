@@ -13,6 +13,7 @@ import {
 } from '../dom';
 import type { DriveContext, DriverResult } from '../outcome';
 import { controlledListbox, genericPlan } from './generic-aria';
+import { DATE_ADAPTERS } from './dates';
 import { liveOptions, pickFromListbox, type ListboxPlan } from './listbox';
 
 /**
@@ -27,6 +28,18 @@ export interface WidgetAdapter {
   labelOf(root: HTMLElement): string;
   /** The ARIA combobox inside the root, used by the generic fallback. */
   combobox(root: HTMLElement): HTMLElement | null;
+  /**
+   * Elements outside the root that belong to the widget (flatpickr's hidden
+   * original input behind its `altInput`); never fields of their own. The
+   * first one's `name` keys the field.
+   */
+  companions?(root: HTMLElement): HTMLElement[];
+  /** Set on date adapters: the field holds a date, written through this input. */
+  date?: {
+    input(root: HTMLElement): HTMLInputElement | null;
+    /** The input is read-only by design and filled through the library's API. */
+    readOnlyOk?: boolean;
+  };
   fill(root: HTMLElement, ctx: DriveContext): Promise<DriverResult>;
 }
 
@@ -267,6 +280,7 @@ export const ADAPTERS: readonly WidgetAdapter[] = [
   antdSelect,
   vuetifySelect,
   elementSelect,
+  ...DATE_ADAPTERS,
 ];
 
 /**
@@ -275,11 +289,13 @@ export const ADAPTERS: readonly WidgetAdapter[] = [
  */
 export const UNSUPPORTED: readonly UnsupportedWidget[] = [
   { name: 'cascader', rootSelector: '.ant-cascader, .el-cascader' },
+  // Date inputs the date adapters cover are left out: single dates only.
+  { name: 'date range', rootSelector: '.ant-picker-range, .el-range-editor' },
   {
-    name: 'date widget',
-    rootSelector:
-      '.ant-picker, .el-date-editor, .v-date-input, .MuiPickersTextField-root, .MuiPickersInputBase-root',
+    name: 'time picker',
+    rootSelector: '.el-date-editor--time, .el-date-editor--timeselect, .el-date-editor--datetime',
   },
+  { name: 'date widget', rootSelector: '.el-date-editor:not(.el-date-editor--date)' },
   {
     name: 'calendar',
     rootSelector: '.ant-picker-calendar, .el-calendar, .v-date-picker, .MuiDateCalendar-root',
@@ -308,4 +324,11 @@ export const POPUP_SELECTOR = [
   '.MuiPopper-root',
   '.mat-mdc-select-panel',
   '.mat-mdc-autocomplete-panel',
+  // Date-picker calendars (month/year selects and inputs of their own).
+  '.ui-datepicker',
+  'div.datepicker',
+  '.pika-single',
+  '.flatpickr-calendar',
+  '.react-datepicker-popper',
+  '.react-datepicker',
 ].join(', ');
