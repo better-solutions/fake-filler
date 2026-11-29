@@ -1,6 +1,6 @@
 import { browser } from 'wxt/browser';
 import { generate, type GenerateOptions } from '../generate';
-import { DEFAULT_LOCALE, resolveLocale } from '../shared/locale';
+import { resolveLocale, type Locale } from '../shared/locale';
 import {
   parseClassifyFrameResult,
   parseFillFrameResult,
@@ -9,13 +9,27 @@ import {
 } from '../shared/messages';
 import type { FillReport } from '../shared/report';
 import { tabSessionKey, type TabSession } from '../shared/session';
+import {
+  loadConfig,
+  originOf,
+  requestedLocale,
+  updateConfig,
+  withSiteLocale,
+  warnSettings,
+  type StoredConfig,
+} from '../shared/settings';
 
 const TOP_FRAME_ID = 0;
 const ENGINE_FILE = '/engine.js';
 
-/** What a caller may pin; the locale is resolved from the page, not passed in. */
+/**
+ * What a caller may pin. The locale comes from the settings and the page,
+ * unless the fill is a "Fill page as" one.
+ */
 export type FillPageOptions = Omit<GenerateOptions, 'locale'> & {
-  /** The "Safe phone numbers" setting; off when unset. */
+  /** "Fill page as JA/EN": saved as the tab origin's locale, then used for this fill. */
+  fillAs?: Locale | undefined;
+  /** Overrides the stored "Safe phone numbers" setting (the e2e hook pins it). */
   safePhones?: boolean | undefined;
 };
 
@@ -26,6 +40,13 @@ export type FillPageOptions = Omit<GenerateOptions, 'locale'> & {
  * command and the e2e test hook, which pins the seed and clock.
  */
 export async function fillPage(tabId: number, options: FillPageOptions = {}): Promise<FillReport> {
+  const { fillAs, safePhones: pinnedSafePhones, ...generateOptions } = options;
+  // Locale lookup and saving key on the top-level tab's origin, whichever frame holds the fields.
+  const origin = originOf((await browser.tabs.get(tabId)).url);
+  const { settings } = (await saveFillAsAndLoad(origin, fillAs)).personal;
+  const requested = fillAs ?? requestedLocale(settings, origin);
+  const safePhones = pinnedSafePhones ?? settings.safePhones;
+
   // Top frame only until frames land (ticket 10); a kana field in an iframe cannot upgrade yet.
   await browser.scripting.executeScript({
     target: { tabId, frameIds: [TOP_FRAME_ID] },
@@ -37,8 +58,7 @@ export async function fillPage(tabId: number, options: FillPageOptions = {}): Pr
     await browser.tabs.sendMessage(tabId, classifyRequest, { frameId: TOP_FRAME_ID }),
   );
   if (classified === undefined) throw malformed(tabId);
-  const decision = resolveLocale(DEFAULT_LOCALE, classified.fields);
-  const { safePhones, ...generateOptions } = options;
+  const decision = resolveLocale(requested, classified.fields);
   const record = generate({ ...generateOptions, locale: decision.locale });
 
   const request: FillFrameRequest = {
@@ -61,6 +81,20 @@ export async function fillPage(tabId: number, options: FillPageOptions = {}): Pr
   const session: TabSession = { record, report };
   await browser.storage.session.set({ [tabSessionKey(tabId)]: session });
   return report;
+}
+
+/** Load the settings; a "Fill page as" fill first saves its locale for the tab's origin. */
+async function saveFillAsAndLoad(
+  origin: string | undefined,
+  fillAs: Locale | undefined,
+): Promise<StoredConfig> {
+  const area = browser.storage.local;
+  if (fillAs === undefined) return loadConfig(area, warnSettings);
+  if (origin === undefined) {
+    warnSettings(`No page origin to save ${fillAs.toUpperCase()} for; filling without saving`);
+    return loadConfig(area, warnSettings);
+  }
+  return updateConfig(area, (config) => withSiteLocale(config, origin, fillAs), warnSettings);
 }
 
 function malformed(tabId: number): Error {

@@ -1,9 +1,24 @@
 <script lang="ts">
   import { browser } from 'wxt/browser';
   import { describePart } from '../../src/shared/field-type';
-  import { describeLocale } from '../../src/shared/locale';
+  import { describeLocale, type Locale } from '../../src/shared/locale';
   import { tabIdFromSearch } from '../../src/shared/popup-tab';
   import type { FieldOutcome, FillReport } from '../../src/shared/report';
+  import { parseTabSession, tabSessionKey } from '../../src/shared/session';
+  import {
+    CONFIG_KEY,
+    defaultLocaleOf,
+    loadConfig,
+    originOf,
+    readConfig,
+    siteLocaleOf,
+    updateConfig,
+    warnSettings,
+    withSiteLocale,
+    type StoredConfig,
+  } from '../../src/shared/settings';
+
+  const LOCALES: readonly Locale[] = ['en', 'ja'];
 
   const OUTCOME_CLASS: Record<FieldOutcome, string> = {
     filled: 'text-emerald-700',
@@ -13,7 +28,6 @@
     skipped: 'text-slate-500',
     failed: 'text-red-700',
   };
-  import { parseTabSession, tabSessionKey } from '../../src/shared/session';
 
   type View =
     | { kind: 'loading' }
@@ -22,6 +36,48 @@
     | { kind: 'error'; message: string };
 
   let view = $state<View>({ kind: 'loading' });
+
+  /** The tab's top-level origin and its locale settings; unset on pages without an origin. */
+  interface SiteLocale {
+    origin: string;
+    /** What the user saved for this origin; unset means it inherits the default. */
+    saved: Locale | undefined;
+    defaultLocale: Locale;
+  }
+
+  let site = $state<SiteLocale | undefined>();
+  let siteError = $state<string | undefined>();
+
+  function showSite(origin: string, config: StoredConfig): void {
+    const { settings } = config.personal;
+    site = {
+      origin,
+      saved: siteLocaleOf(settings, origin),
+      defaultLocale: defaultLocaleOf(settings),
+    };
+  }
+
+  /** Save (or with `undefined`, reset) this origin's locale; it applies from the next fill. */
+  function saveSiteLocale(locale: Locale | undefined): void {
+    if (site === undefined) return;
+    const { origin } = site;
+    siteError = undefined;
+    updateConfig(
+      browser.storage.local,
+      (config) => withSiteLocale(config, origin, locale),
+      warnSettings,
+    )
+      .then((config) => {
+        showSite(origin, config);
+      })
+      .catch((error: unknown) => {
+        siteError = `Could not save: ${String(error)}`;
+      });
+  }
+
+  function hostOf(origin: string): string {
+    return new URL(origin).host;
+  }
 
   async function resolveTabId(): Promise<number | undefined> {
     const explicit = tabIdFromSearch(location.search);
@@ -43,6 +99,12 @@
       if (change) showSession(change.newValue);
     };
     browser.storage.session.onChanged.addListener(onChanged);
+    // A "Fill page as" fill may save this origin's locale while the popup is open.
+    const onLocalChanged = (changes: Record<string, { newValue?: unknown }>): void => {
+      const change = changes[CONFIG_KEY];
+      if (change && site) showSite(site.origin, readConfig(change.newValue, warnSettings));
+    };
+    browser.storage.local.onChanged.addListener(onLocalChanged);
 
     resolveTabId()
       .then(async (tabId) => {
@@ -51,7 +113,17 @@
           return;
         }
         key = tabSessionKey(tabId);
-        const stored = await browser.storage.session.get(key);
+        const [stored, url, config] = await Promise.all([
+          browser.storage.session.get(key),
+          // A closed tab still shows its last report, just without the locale control.
+          browser.tabs.get(tabId).then(
+            (tab) => tab.url,
+            () => undefined,
+          ),
+          loadConfig(browser.storage.local, warnSettings),
+        ]);
+        const origin = originOf(url);
+        if (origin !== undefined) showSite(origin, config);
         showSession(stored[key]);
       })
       .catch((error: unknown) => {
@@ -60,6 +132,7 @@
 
     return () => {
       browser.storage.session.onChanged.removeListener(onChanged);
+      browser.storage.local.onChanged.removeListener(onLocalChanged);
     };
   });
 
@@ -73,7 +146,58 @@
 </script>
 
 <main class="w-80 bg-white p-4 text-sm text-slate-900">
-  <h1 class="mb-3 text-base font-semibold">Fake Filler</h1>
+  <h1 class="mb-2 text-base font-semibold">Fake Filler</h1>
+
+  {#if site}
+    <div class="mb-3 flex items-center gap-2 text-xs" data-testid="site-locale">
+      <span class="min-w-0 truncate text-slate-600" title={site.origin} data-testid="site-origin">
+        {hostOf(site.origin)}
+      </span>
+      <span class="text-slate-400" aria-hidden="true">·</span>
+      <div
+        class="flex shrink-0 overflow-hidden rounded border border-slate-300"
+        role="group"
+        aria-label="Locale for this site"
+      >
+        {#each LOCALES as locale (locale)}
+          <button
+            type="button"
+            class={[
+              'px-2 py-0.5 font-medium',
+              site.saved === locale
+                ? 'bg-slate-900 text-white'
+                : 'bg-white text-slate-600 hover:bg-slate-100',
+            ]}
+            aria-pressed={site.saved === locale}
+            onclick={() => {
+              saveSiteLocale(locale);
+            }}
+          >
+            {locale.toUpperCase()}
+          </button>
+        {/each}
+      </div>
+      {#if site.saved === undefined}
+        <span class="shrink-0 text-slate-400" data-testid="site-locale-default">
+          {site.defaultLocale.toUpperCase()} (default)
+        </span>
+      {:else}
+        <button
+          type="button"
+          class="shrink-0 text-sky-700 hover:underline"
+          data-testid="site-locale-reset"
+          onclick={() => {
+            saveSiteLocale(undefined);
+          }}
+        >
+          Reset
+        </button>
+      {/if}
+    </div>
+    {#if siteError}
+      <p class="mb-2 text-xs text-red-700">{siteError}</p>
+    {/if}
+  {/if}
 
   {#if view.kind === 'loading'}
     <p class="text-slate-500">Loading…</p>

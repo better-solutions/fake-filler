@@ -1,4 +1,5 @@
 import type { Page, Worker } from '@playwright/test';
+import type { Locale } from '../../src/shared/locale';
 import { passwordFrom } from '../../src/engine/format/value';
 import type { EnRecord, JaRecord, PersonRecord } from '../../src/shared/record';
 import type { FillReport } from '../../src/shared/report';
@@ -22,15 +23,23 @@ async function readState(page: Page): Promise<unknown> {
 /** Every e2e fill pins the record: the same seed and "today" give the same person. */
 const PINNED = { seed: 20261128, now: Date.UTC(2026, 10, 28) };
 
-async function fillVia(serviceWorker: Worker, tabId: number): Promise<FillReport> {
+async function fillVia(
+  serviceWorker: Worker,
+  tabId: number,
+  extra: { fillAs?: Locale } = {},
+): Promise<FillReport> {
   return serviceWorker.evaluate(
     async ([id, options]) => {
       const hook = globalThis.__fakeFillerTest;
       if (hook === undefined) throw new Error('Test hook missing: build with --mode e2e');
       return hook.fillPage(id, options);
     },
-    [tabId, PINNED] as const,
+    [tabId, { ...PINNED, ...extra }] as const,
   );
+}
+
+async function openPopup(page: Page, extensionId: string, tabId: number): Promise<void> {
+  await page.goto(`chrome-extension://${extensionId}/popup.html?tabId=${String(tabId)}`);
 }
 
 async function storedRecord(serviceWorker: Worker, tabId: number): Promise<PersonRecord> {
@@ -194,6 +203,9 @@ test('"Fill page" upgrades a JA signup form to JA and fills one consistent ident
   await expect(popup.getByTestId('report-locale')).toHaveText(
     'JA · upgraded from EN because of kanaFamily',
   );
+  // The upgrade is per fill: nothing is saved for the site.
+  await expect(popup.getByTestId('site-locale-default')).toHaveText('EN (default)');
+  await expect(popup.getByRole('button', { name: 'JA' })).toHaveAttribute('aria-pressed', 'false');
 });
 
 test('"Fill page" fills split fields and option tables on a JA form from one person', async ({
@@ -245,6 +257,89 @@ test('"Fill page" fills split fields and option tables on a JA form from one per
   const popup = await context.newPage();
   await popup.goto(`chrome-extension://${extensionId}/popup.html?tabId=${String(tabId)}`);
   await expect(popup.getByTestId('field-type').first()).toHaveText('fullName.1/2');
+});
+
+test('a locale set in the popup sticks to the site across fills and reloads', async ({
+  context,
+  serviceWorker,
+  extensionId,
+}) => {
+  const page = await context.newPage();
+  const url = `${APP_ORIGIN}/plain-form.html`;
+  await page.goto(url);
+  const tabId = await tabIdOf(serviceWorker, url);
+
+  const popup = await context.newPage();
+  await openPopup(popup, extensionId, tabId);
+  await expect(popup.getByTestId('site-origin')).toHaveText(new URL(APP_ORIGIN).host);
+  await expect(popup.getByTestId('site-locale-default')).toHaveText('EN (default)');
+  await expect(popup.getByTestId('site-locale-reset')).toHaveCount(0);
+
+  await popup.getByRole('button', { name: 'JA' }).click();
+  await expect(popup.getByRole('button', { name: 'JA' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(popup.getByTestId('site-locale-reset')).toBeVisible();
+
+  // A plain EN form, no JA-only field: only the saved setting makes it JA.
+  expect((await fillVia(serviceWorker, tabId)).locale).toEqual({ locale: 'ja' });
+  await page.reload();
+  expect((await fillVia(serviceWorker, tabId)).locale).toEqual({ locale: 'ja' });
+  expect((await storedRecord(serviceWorker, tabId)).locale).toBe('ja');
+
+  // The setting survives the popup closing; reset returns the site to the default.
+  await openPopup(popup, extensionId, tabId);
+  await expect(popup.getByRole('button', { name: 'JA' })).toHaveAttribute('aria-pressed', 'true');
+  await popup.getByTestId('site-locale-reset').click();
+  await expect(popup.getByTestId('site-locale-default')).toHaveText('EN (default)');
+  expect((await fillVia(serviceWorker, tabId)).locale).toEqual({ locale: 'en' });
+});
+
+test('"Fill page as" saves the locale for the site, then fills with it', async ({
+  context,
+  serviceWorker,
+  extensionId,
+}) => {
+  const page = await context.newPage();
+  const url = `${APP_ORIGIN}/plain-form.html`;
+  await page.goto(url);
+  const tabId = await tabIdOf(serviceWorker, url);
+
+  expect((await fillVia(serviceWorker, tabId, { fillAs: 'ja' })).locale).toEqual({ locale: 'ja' });
+  // A later plain fill on the same origin keeps it.
+  expect((await fillVia(serviceWorker, tabId)).locale).toEqual({ locale: 'ja' });
+
+  const popup = await context.newPage();
+  await openPopup(popup, extensionId, tabId);
+  await expect(popup.getByRole('button', { name: 'JA' })).toHaveAttribute('aria-pressed', 'true');
+
+  expect((await fillVia(serviceWorker, tabId, { fillAs: 'en' })).locale).toEqual({ locale: 'en' });
+  // The open popup follows a setting saved by a fill.
+  await expect(popup.getByRole('button', { name: 'EN' })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('the stored "Safe phone numbers" setting reaches the fill', async ({
+  context,
+  serviceWorker,
+}) => {
+  await serviceWorker.evaluate(async () => {
+    await chrome.storage.local.set({
+      config: {
+        schemaVersion: 1,
+        personal: { rules: [], overrides: [], settings: { safePhones: true } },
+        team: null,
+        disabledTeamRuleIds: [],
+      },
+    });
+  });
+  const page = await context.newPage();
+  const url = `${APP_ORIGIN}/ja-signup.html`;
+  await page.goto(url);
+  const tabId = await tabIdOf(serviceWorker, url);
+
+  const report = await fillVia(serviceWorker, tabId);
+  const record = asJa(await storedRecord(serviceWorker, tabId));
+  expect(report.fields.find((f) => f.key === 'tel')?.value).toBe(
+    `090-0000-${record.phone.slice(-4)}`,
+  );
 });
 
 test('popup says there is no fill yet for an untouched tab', async ({ context, extensionId }) => {

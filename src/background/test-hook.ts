@@ -1,3 +1,4 @@
+import type { Locale } from '../shared/locale';
 import type { FillReport } from '../shared/report';
 
 /** What a test pins so a fill is reproducible. */
@@ -5,8 +6,10 @@ export interface TestFillOptions {
   seed: number;
   /** "Today" as epoch ms, for the birthdate and age. */
   now: number;
-  /** The "Safe phone numbers" setting, until settings storage lands. */
+  /** Overrides the stored "Safe phone numbers" setting. */
   safePhones?: boolean;
+  /** A "Fill page as" fill: saves this locale for the tab's origin first. */
+  fillAs?: Locale;
 }
 
 /**
