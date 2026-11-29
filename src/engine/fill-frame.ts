@@ -2,6 +2,7 @@ import type { FieldType, TypedField } from '../shared/field-type';
 import type { Locale } from '../shared/locale';
 import type { PersonRecord } from '../shared/record';
 import type { FieldResult } from '../shared/report';
+import { checkboxState, renderTemplate } from '../shared/rules';
 import { detectFields, driverOf, type Field, type FieldRoot, type Target } from './detect';
 import { escape, isInput, isSelect, isTextArea } from './dom';
 import { fillCheckbox, fillRadioGroup, fillSelect, fillText } from './native';
@@ -13,9 +14,12 @@ import {
   type Pick,
   type Wanted,
 } from './outcome';
+import type { RuleSet } from './rules';
 import {
+  compilePattern,
   formatField,
   genericValue,
+  PATTERN_MISS,
   type Constraints,
   type FormatOptions,
   type Formatted,
@@ -36,6 +40,10 @@ export interface FillOptions {
   inScope?: InScope | undefined;
   /** Reaches the page's MAIN world (flatpickr); such widgets fail without it. */
   mainWorld?: MainWorld | undefined;
+  /** The user's field rules; checked before the classifier. */
+  rules?: RuleSet | undefined;
+  /** "Today", for a value template's `{date}`; the system clock when unset. */
+  today?: Date | undefined;
 }
 
 /** Whether one detected field belongs to the fill's scope. */
@@ -54,8 +62,12 @@ export const GENERIC_TEXT = { en: 'Lorem ipsum', ja: 'テスト' } as const sati
  * touch (skipped fields left out), in document order. The SW resolves the
  * fill's locale from these before it builds the person record.
  */
-export function classifyFrame(doc: FieldRoot, inScope: InScope = EVERY_FIELD): TypedField[] {
-  return detectFields(doc)
+export function classifyFrame(
+  doc: FieldRoot,
+  inScope: InScope = EVERY_FIELD,
+  rules?: RuleSet,
+): TypedField[] {
+  return detectFields(doc, rules)
     .filter((field) => field.skip === undefined && inScope(field))
     .map(({ classification: { fieldType, part } }) =>
       part === undefined ? { fieldType } : { fieldType, part },
@@ -68,7 +80,7 @@ export function classifyFrame(doc: FieldRoot, inScope: InScope = EVERY_FIELD): T
  */
 export function fillFrame(
   doc: FieldRoot,
-  { record, pick, format, inScope, mainWorld }: FillOptions,
+  { record, pick, format, inScope, mainWorld, rules, today = new Date() }: FillOptions,
 ): Promise<FieldResult[]> {
   let siblings: SiblingTypes | undefined;
   // What the first password / email field got, so its confirm field gets the same.
@@ -78,6 +90,10 @@ export function fillFrame(
     (field, fields) => {
       siblings ??= new SiblingTypes(fields);
       const { classification, target } = field;
+      const action = field.rule?.rule.action;
+      if (action?.kind === 'value') {
+        return ruleValueAsk(target, renderTemplate(action.template, record, today));
+      }
       const control = controlOf(target);
       const sharedKey = control.kind === 'text' ? SHARED[classification.fieldType] : undefined;
       const earlier = sharedKey === undefined ? undefined : shared.get(sharedKey);
@@ -99,7 +115,27 @@ export function fillFrame(
     GENERIC_TEXT[record.locale],
     inScope,
     mainWorld,
+    rules,
   );
+}
+
+/**
+ * What a value rule asks of a field: its rendered value, written literally
+ * (no format step). A text field truncates it to `maxlength` (adjusted) and
+ * checks its `pattern` (invalid); a choice must match an option exactly.
+ */
+function ruleValueAsk(target: Target, value: string): Asked {
+  if (target.kind !== 'text') return { want: value, exact: true };
+  const { maxLength, pattern } = constraintsOf(target);
+  const fits = maxLength === undefined || value.length <= maxLength;
+  const want = fits ? value : value.slice(0, maxLength);
+  const re = compilePattern(pattern);
+  return {
+    want,
+    exact: true,
+    ...(fits ? {} : { adjusted: `truncated to maxlength ${String(maxLength)}` }),
+    ...(re === undefined || re.test(want) ? {} : { invalid: PATTERN_MISS }),
+  };
 }
 
 /**
@@ -174,10 +210,11 @@ export async function fillFields(
   genericText: string = GENERIC_TEXT.en,
   inScope: InScope = EVERY_FIELD,
   mainWorld?: MainWorld,
+  rules?: RuleSet,
 ): Promise<FieldResult[]> {
   const results: FieldResult[] = [];
   // Every field stays visible to `wantOf`, so siblings outside the scope still shape values.
-  const fields = detectFields(doc);
+  const fields = detectFields(doc, rules);
   for (const field of fields.filter(inScope)) {
     results.push(
       await fillField(field, (f) => wantOf(f, fields), { pick, mainWorld }, genericText),
@@ -200,6 +237,7 @@ async function fillField(
     fieldType,
     ...(part === undefined ? {} : { part }),
     decidedBy,
+    ...(field.rule === undefined ? {} : { rule: field.rule.ref }),
   };
   if (field.skip !== undefined) {
     return { ...head, value: '', outcome: 'skipped', reason: field.skip };
@@ -217,6 +255,9 @@ async function fillField(
       ...(mainWorld === undefined ? {} : { mainWorld }),
     });
     const result = asked === undefined ? asGeneric(driven, fieldType) : driven;
+    if (result.outcome === 'failed' && wanted.exact === true && target.kind !== 'checkbox') {
+      return { ...head, ...result, reason: `rule: no option ${JSON.stringify(wanted.want)}` };
+    }
     if (result.outcome === 'failed') return { ...head, ...result };
     return {
       ...head,
@@ -321,7 +362,7 @@ function drive(target: Target, ctx: DriveContext): Promise<DriverResult & { driv
     case 'text':
       return fillText(target.el, ctx.want);
     case 'checkbox':
-      return fillCheckbox(target.el, true);
+      return fillCheckboxFor(target.el, ctx);
     case 'radio':
       return fillRadioGroup(target.group, ctx);
     case 'select':
@@ -338,6 +379,23 @@ function drive(target: Target, ctx: DriveContext): Promise<DriverResult & { driv
         reason: `unsupported widget: ${target.widget}`,
       });
   }
+}
+
+/** A checkbox is checked, unless a value rule says on/off. */
+function fillCheckboxFor(
+  el: HTMLInputElement,
+  { want, exact }: DriveContext,
+): Promise<DriverResult> {
+  if (exact !== true) return fillCheckbox(el, true);
+  const checked = checkboxState(want);
+  if (checked === undefined) {
+    return Promise.resolve({
+      outcome: 'failed',
+      value: want,
+      reason: `rule: ${JSON.stringify(want)} is not on/off/true/false/1/0`,
+    });
+  }
+  return fillCheckbox(el, checked);
 }
 
 /**

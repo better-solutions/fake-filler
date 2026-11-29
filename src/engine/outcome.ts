@@ -22,6 +22,11 @@ export interface Wanted {
   synonyms?: readonly string[];
   /** Options never picked at random (その他 for gender). */
   avoid?: readonly string[];
+  /**
+   * A rule's literal value: only an option whose value, else whose text,
+   * equals `want` after NFKC is chosen; never a random one.
+   */
+  exact?: boolean;
 }
 
 /**
@@ -51,12 +56,18 @@ export interface DriveContext extends Wanted {
 export function chooseByLabel<T>(
   items: readonly T[],
   labelsOf: (item: T) => readonly string[],
-  { want, synonyms = [], avoid = [], pick }: DriveContext,
+  { want, synonyms = [], avoid = [], pick, exact = false }: DriveContext,
 ): { item: T; matched: boolean } | undefined {
   const labels = new Map(items.map((item) => [item, labelsOf(item).map(normalizeOption)]));
   const find = (test: (labels: readonly string[]) => boolean): T | undefined =>
     items.find((item) => test(labels.get(item) ?? []));
   const target = normalizeOption(want);
+  if (exact) {
+    // The value is the item's last label; its text the first.
+    const hit =
+      find((ls) => ls.length > 1 && ls.at(-1) === target) ?? find((ls) => ls[0] === target);
+    return hit === undefined ? undefined : { item: hit, matched: true };
+  }
   const others = synonyms.map(normalizeOption).filter(Boolean);
   const number = /^\d+$/.test(target) ? Number(target) : undefined;
   const tiers: ((labels: readonly string[]) => boolean)[] =

@@ -1,5 +1,6 @@
 import * as v from 'valibot';
 import { LocaleSchema, type Locale } from './locale';
+import { FieldRuleSchema, type FieldRule } from './rules';
 
 /** Bumped whenever the stored shape changes; each bump adds a migration. */
 export const SCHEMA_VERSION = 1;
@@ -15,13 +16,14 @@ export type PersonalSettings = v.InferOutput<typeof PersonalSettingsSchema>;
 
 /**
  * Everything `storage.local` keeps, shaped for the layers still to come:
- * personal rules and overrides (ticket 14) and the team layer (ticket 18).
- * Until those land, rules and overrides stay empty and the team layer null.
+ * personal field rules, record overrides (ticket 15) and the team layer
+ * (ticket 18). Until those land, overrides stay empty and the team layer null.
  */
 export const StoredConfigSchema = v.object({
   schemaVersion: v.literal(SCHEMA_VERSION),
   personal: v.object({
-    rules: v.array(v.unknown()),
+    /** Field rules in evaluation order: the first enabled rule that matches a field wins. */
+    rules: v.array(FieldRuleSchema),
     overrides: v.array(v.unknown()),
     settings: PersonalSettingsSchema,
   }),
@@ -141,6 +143,11 @@ export function withSiteLocale(
   const settings: PersonalSettings =
     Object.keys(next).length === 0 ? rest : { ...rest, siteLocales: next };
   return { ...config, personal: { ...config.personal, settings } };
+}
+
+/** Replace the personal field rules. */
+export function withRules(config: StoredConfig, rules: readonly FieldRule[]): StoredConfig {
+  return { ...config, personal: { ...config.personal, rules: [...rules] } };
 }
 
 /** The `storage.local` key that holds the whole versioned config. */

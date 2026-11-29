@@ -11,7 +11,12 @@ type CoverageScope = 'node' | 'browser';
  */
 const THRESHOLDS = {
   node: {
-    include: ['src/generate/**/*.ts', 'src/shared/**/*.ts', 'src/engine/format/**/*.ts'],
+    include: [
+      'src/generate/**/*.ts',
+      'src/shared/**/*.ts',
+      'src/engine/format/**/*.ts',
+      'src/options/**/*.ts',
+    ],
     exclude: [],
     min: 90,
   },

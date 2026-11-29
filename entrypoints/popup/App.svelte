@@ -396,6 +396,13 @@
           {/if}
         </div>
       {/if}
+      {#if view.report.ruleErrors !== undefined && view.report.ruleErrors.length > 0}
+        <ul class="mb-2 rounded bg-red-50 p-2 text-xs text-red-800" data-testid="rule-errors">
+          {#each view.report.ruleErrors as error (error)}
+            <li>{error}</li>
+          {/each}
+        </ul>
+      {/if}
       {#if notice}
         <p
           class={['mb-2 text-xs', notice.error ? 'text-red-700' : 'text-emerald-700']}
@@ -428,7 +435,10 @@
                         ? ''
                         : `.${describePart(field.part)}`}
                     </span>
-                    · <span data-testid="field-decided-by">{field.decidedBy}</span>
+                    ·
+                    <span data-testid="field-decided-by">
+                      {field.rule === undefined ? field.decidedBy : `rule: ${field.rule.name}`}
+                    </span>
                   </span>
                   <span
                     class="block truncate font-mono text-xs text-slate-700"

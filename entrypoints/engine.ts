@@ -4,6 +4,7 @@ import { detectFields } from '../src/engine/detect';
 import { classifyFrame, fillFrame } from '../src/engine/fill-frame';
 import { showOutlines } from '../src/engine/overlay';
 import { revealField } from '../src/engine/reveal';
+import { RuleSet } from '../src/engine/rules';
 import { resolveScope } from '../src/engine/scope';
 import { isHTMLElement } from '../src/engine/dom';
 import { mainWorldVia } from '../src/engine/main-world';
@@ -31,11 +32,13 @@ const LOADED_FLAG = Symbol.for('fake-filler.engine');
 /** Fill the request's scope, then outline every field it touched by outcome. */
 async function fill(request: FillFrameRequest): Promise<FillFrameResult> {
   const { root, inScope, note } = resolveScope(document, request.scope ?? 'page');
+  const rules = new RuleSet(request.rules ?? []);
   const fields = await fillFrame(root, {
     record: request.record,
     format: request.options,
     inScope,
     mainWorld,
+    rules,
   });
   const byKey = new Map(detectFields(root).map((field) => [field.key, field.el]));
   showOutlines(
@@ -45,7 +48,13 @@ async function fill(request: FillFrameRequest): Promise<FillFrameResult> {
       return el === undefined ? [] : [{ el, outcome }];
     }),
   );
-  return { url: location.href, fields, ...(note === undefined ? {} : { note }) };
+  const ruleErrors = [...rules.errors];
+  return {
+    url: location.href,
+    fields,
+    ...(note === undefined ? {} : { note }),
+    ...(ruleErrors.length === 0 ? {} : { ruleErrors }),
+  };
 }
 
 export default defineUnlistedScript(() => {
@@ -59,7 +68,8 @@ export default defineUnlistedScript(() => {
     if (request === undefined) return false;
     if (request.type === 'classify-frame') {
       const { root, inScope } = resolveScope(document, request.scope ?? 'page');
-      const result: ClassifyFrameResult = { fields: classifyFrame(root, inScope) };
+      const rules = new RuleSet(request.rules ?? []);
+      const result: ClassifyFrameResult = { fields: classifyFrame(root, inScope, rules) };
       sendResponse(result);
       return false;
     }

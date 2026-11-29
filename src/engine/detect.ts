@@ -10,6 +10,8 @@ import {
   rootNodeOf,
   textOf,
 } from './dom';
+import type { FieldRule, RuleRef } from '../shared/rules';
+import { ruleClassification, rulePartsOf, type RuleSet } from './rules';
 import { withSplitGroups } from './split';
 import { deepElements } from './walk';
 import {
@@ -44,6 +46,8 @@ export interface Field {
   classification: Classification;
   /** Set when the field must be left alone; the reason goes into the report. */
   skip?: string;
+  /** The field rule that decided the field, bypassing the classifier. */
+  rule?: { rule: FieldRule; ref: RuleRef };
 }
 
 /** The report's `driver` for a target. */
@@ -76,7 +80,7 @@ interface Candidate {
  * native inputs inside it are not filled on their own. Radios become one
  * field per group; anything inside an open popup is ignored.
  */
-export function detectFields(doc: FieldRoot): Field[] {
+export function detectFields(doc: FieldRoot, rules?: RuleSet): Field[] {
   // One walk into every shadow root the frame's getter can open; its order is the page order.
   const all = deepElements(doc).filter(isHTMLElement);
   const order = new Map<Element, number>(all.map((el, index) => [el, index]));
@@ -168,7 +172,58 @@ export function detectFields(doc: FieldRoot): Field[] {
     if (skip !== undefined) field.skip = skip;
     return field;
   });
-  return withSplitGroups(fields);
+  return withRuleGroups(withSplitGroups(rules === undefined ? fields : withRules(fields, rules)));
+}
+
+/**
+ * Let the first matching rule decide each field. Fill-scope skips (hidden,
+ * disabled, readonly, invisible) still win over the rule.
+ */
+function withRules(fields: readonly Field[], rules: RuleSet): Field[] {
+  return fields.map((field) => {
+    const hit = rules.match(field);
+    if (hit === undefined) return field;
+    const ruled: Field = {
+      ...field,
+      rule: hit,
+      classification: ruleClassification(hit.rule, field.classification),
+    };
+    if (ruled.skip === undefined && hit.rule.action.kind === 'skip') {
+      ruled.skip = `rule: ${hit.ref.name}`;
+    }
+    return ruled;
+  });
+}
+
+/**
+ * A `type` rule without `part` that matches several fields in one form makes
+ * them one split group, parts in DOM order.
+ */
+function withRuleGroups(fields: readonly Field[]): Field[] {
+  // Scope (form, else root) → rule id → the fields that rule claimed there.
+  const groups = new Map<Node, Map<string, Field[]>>();
+  for (const field of fields) {
+    const hit = field.rule;
+    if (hit?.rule.action.kind !== 'type' || hit.rule.action.part !== undefined) continue;
+    if (field.skip !== undefined) continue;
+    const scope = field.el.closest('form') ?? field.el.getRootNode();
+    const byRule = groups.get(scope) ?? new Map<string, Field[]>();
+    groups.set(scope, byRule);
+    byRule.set(hit.ref.id, [...(byRule.get(hit.ref.id) ?? []), field]);
+  }
+  const parts = new Map<Field, Classification>();
+  for (const members of [...groups.values()].flatMap((byRule) => [...byRule.values()])) {
+    if (members.length < 2) continue;
+    const fieldType = members[0]?.classification.fieldType ?? 'generic';
+    rulePartsOf(fieldType, members.length).forEach((part, index) => {
+      const member = members[index];
+      if (member !== undefined) parts.set(member, { ...member.classification, part });
+    });
+  }
+  return fields.map((field) => {
+    const classification = parts.get(field);
+    return classification === undefined ? field : { ...field, classification };
+  });
 }
 
 function widgetSkip(root: HTMLElement, disabled: boolean): string | undefined {

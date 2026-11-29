@@ -4,6 +4,7 @@ import { TypedFieldSchema } from './field-type';
 import { parseWith } from './parse';
 import { PersonRecordSchema } from './record';
 import { FieldResultSchema } from './report';
+import { FieldRuleSchema } from './rules';
 
 /**
  * SW → content: report the type of every field this frame would fill, so the
@@ -14,6 +15,8 @@ export const ClassifyFrameRequestSchema = v.object({
   type: v.literal('classify-frame'),
   /** Only the fields this scope would fill count; the whole page when unset. */
   scope: v.optional(FillScopeSchema),
+  /** The user's enabled field rules, in evaluation order. */
+  rules: v.optional(v.array(FieldRuleSchema)),
 });
 export type ClassifyFrameRequest = v.InferOutput<typeof ClassifyFrameRequestSchema>;
 
@@ -35,6 +38,8 @@ export const FillFrameRequestSchema = v.object({
   options: v.optional(FormatOptionsSchema),
   /** The whole page when unset; form and field fills resolve around the focused element. */
   scope: v.optional(FillScopeSchema),
+  /** The user's enabled field rules, in evaluation order. */
+  rules: v.optional(v.array(FieldRuleSchema)),
 });
 export type FillFrameRequest = v.InferOutput<typeof FillFrameRequestSchema>;
 
@@ -44,6 +49,8 @@ export const FillFrameResultSchema = v.object({
   fields: v.array(FieldResultSchema),
   /** What the scope fell back to, e.g. no form around the focus, or no field under the cursor. */
   note: v.optional(v.string()),
+  /** Field rules that threw in this frame, each once. */
+  ruleErrors: v.optional(v.array(v.string())),
 });
 export type FillFrameResult = v.InferOutput<typeof FillFrameResultSchema>;
 

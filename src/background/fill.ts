@@ -1,6 +1,6 @@
 import { browser } from 'wxt/browser';
 import { generate, type GenerateOptions } from '../generate';
-import { isRestrictedUrl, reusesRecord, type FillAction, type FillScope } from '../shared/actions';
+import { isRestrictedUrl, reusesRecord, type FillAction } from '../shared/actions';
 import { resolveLocale, type Locale, type LocaleDecision } from '../shared/locale';
 import type { PersonRecord } from '../shared/record';
 import { mergeFrameFields, unreachableOrigins } from '../shared/frames';
@@ -60,7 +60,8 @@ export async function runFill(
   }
   // Locale lookup and saving key on the top-level tab's origin, whichever frame holds the fields.
   const origin = originOf(url);
-  const { settings } = (await saveFillAsAndLoad(origin, fillAs)).personal;
+  const { settings, rules: allRules } = (await saveFillAsAndLoad(origin, fillAs)).personal;
+  const rules = allRules.filter((rule) => rule.enabled);
   const requested = fillAs ?? requestedLocale(settings, origin);
   const safePhones = pinnedSafePhones ?? settings.safePhones;
 
@@ -75,7 +76,11 @@ export async function runFill(
   let decision: LocaleDecision;
   let frames: readonly number[] = injected;
   if (stored === undefined) {
-    const classified = await classifyFrames(tabId, injected, scope);
+    const classified = await classifyFrames(tabId, injected, {
+      type: 'classify-frame',
+      scope,
+      rules,
+    });
     frames = classified.map(({ frameId: id }) => id);
     decision = resolveLocale(
       requested,
@@ -92,12 +97,14 @@ export async function runFill(
     type: 'fill-frame',
     record,
     scope,
+    rules,
     ...(safePhones === undefined ? {} : { options: { safePhones } }),
   };
   const filled = await fillFrames(tabId, frames, request);
   const main = filled[0];
   if (main === undefined) throw malformed(tabId);
   const unreachable = everyFrame ? await unreachableOf(tabId, injected) : [];
+  const ruleErrors = [...new Set(filled.flatMap((frame) => frame.ruleErrors ?? []))];
 
   const report: FillReport = {
     pageUrl: main.url,
@@ -107,6 +114,7 @@ export async function runFill(
     scope,
     ...(main.note === undefined ? {} : { note: main.note }),
     fields: mergeFrameFields(filled),
+    ...(ruleErrors.length === 0 ? {} : { ruleErrors }),
     ...(unreachable.length === 0 ? {} : { unreachable }),
   };
   const session: TabSession = { record, report };
@@ -128,9 +136,8 @@ async function injectOne(tabId: number, frameId: number): Promise<number[]> {
 async function classifyFrames(
   tabId: number,
   frameIds: readonly number[],
-  scope: FillScope,
+  request: ClassifyFrameRequest,
 ): Promise<(ClassifyFrameResult & { frameId: number })[]> {
-  const request: ClassifyFrameRequest = { type: 'classify-frame', scope };
   const replies = await Promise.all(
     frameIds.map(async (frameId, index) => {
       const ask = browser.tabs.sendMessage(tabId, request, { frameId });

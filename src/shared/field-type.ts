@@ -69,10 +69,11 @@ export function describePart(part: FieldPart): string {
 }
 
 /**
- * The signal that decided a field's type, strongest first. `generic` means
- * no signal matched.
+ * The signal that decided a field's type, strongest first: `rule` is a
+ * user's field rule. `generic` means no signal matched.
  */
 export const DecidedBySchema = v.picklist([
+  'rule',
   'autocomplete',
   'type',
   'label',

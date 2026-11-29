@@ -3,6 +3,7 @@ import { DecidedBySchema, FieldPartSchema, FieldTypeSchema } from './field-type'
 import { FillScopeSchema } from './actions';
 import { LocaleDecisionSchema } from './locale';
 import { SeedSchema } from './record';
+import { RuleRefSchema } from './rules';
 
 /**
  * How one field came out of a fill.
@@ -45,6 +46,8 @@ export const FieldResultSchema = v.object({
   part: v.optional(FieldPartSchema),
   /** The signal that decided `fieldType`. */
   decidedBy: DecidedBySchema,
+  /** The field rule that decided the field, when `decidedBy` is `rule`. */
+  rule: v.optional(RuleRefSchema),
   /** Why the field was skipped or failed, or which fallback produced the value. */
   reason: v.optional(v.string()),
   /** The child frame the field is in; unset for the top frame. */
@@ -65,6 +68,8 @@ export const FillReportSchema = v.object({
   /** What the scope fell back to, e.g. no form around the focus. */
   note: v.optional(v.string()),
   fields: v.array(FieldResultSchema),
+  /** Field rules that threw (an unusable selector), each listed once. */
+  ruleErrors: v.optional(v.array(v.string())),
   /** Origins of frames the extension could not reach, for "Grant access". */
   unreachable: v.optional(v.array(v.string())),
 });

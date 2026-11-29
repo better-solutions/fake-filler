@@ -99,6 +99,8 @@ function groupAt(fields: readonly Field[], i: number): Field[] | undefined {
 
 /** Only text inputs and native selects are parts of a split value. */
 function isPartControl(field: Field): boolean {
+  // A field a rule decided never joins a group the classifier forms.
+  if (field.rule !== undefined) return false;
   return field.target.kind === 'text' || field.target.kind === 'select';
 }
 
