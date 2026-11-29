@@ -16,9 +16,27 @@ export const PersonalSettingsSchema = v.object({
 export type PersonalSettings = v.InferOutput<typeof PersonalSettingsSchema>;
 
 /**
- * Everything `storage.local` keeps, shaped for the layers still to come:
- * personal field rules, record overrides and the team layer (ticket 18).
- * Until the team layer lands it stays null.
+ * The imported team config: read-only rules, overrides and setting defaults
+ * beneath the personal layer, with what identifies the file it came from.
+ */
+export const TeamLayerSchema = v.object({
+  name: v.string(),
+  source: v.optional(v.string()),
+  /** ISO time the maintainer exported the file. */
+  exportedAt: v.string(),
+  /** ISO time this browser imported it. */
+  importedAt: v.string(),
+  /** Short hash of the normalised file content. */
+  hash: v.string(),
+  rules: v.array(FieldRuleSchema),
+  overrides: v.array(RecordOverrideSchema),
+  settings: PersonalSettingsSchema,
+});
+export type TeamLayer = v.InferOutput<typeof TeamLayerSchema>;
+
+/**
+ * Everything `storage.local` keeps: the personal layer, the team layer (null
+ * until a team config is imported) and the team items the user turned off.
  */
 export const StoredConfigSchema = v.object({
   schemaVersion: v.literal(SCHEMA_VERSION),
@@ -29,7 +47,8 @@ export const StoredConfigSchema = v.object({
     overrides: v.array(RecordOverrideSchema),
     settings: PersonalSettingsSchema,
   }),
-  team: v.null(),
+  team: v.nullable(TeamLayerSchema),
+  /** Team rule and override ids the user turned off for themselves. */
   disabledTeamRuleIds: v.array(v.string()),
 });
 export type StoredConfig = v.InferOutput<typeof StoredConfigSchema>;

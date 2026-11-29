@@ -15,6 +15,8 @@
   } from '../../src/shared/report';
   import { parseTabSession, tabSessionKey } from '../../src/shared/session';
   import { hostOf, siteItemsFor } from '../../src/shared/sites';
+  import { describeShadowed } from '../../src/shared/overrides';
+  import { effectiveOverrides, effectiveRules, effectiveSettings } from '../../src/shared/team';
   import {
     CONFIG_KEY,
     defaultLocaleOf,
@@ -155,8 +157,10 @@
   /** The tab's top-level origin and its locale settings; unset on pages without an origin. */
   interface SiteLocale {
     origin: string;
-    /** What the user saved for this origin; unset means it inherits the default. */
+    /** What the user saved for this origin; unset means it inherits the team seed or default. */
     saved: Locale | undefined;
+    /** The team config's locale for this origin, if it seeds one. */
+    team: Locale | undefined;
     defaultLocale: Locale;
     /** Enabled field rules and overrides scoped to a pattern covering this origin. */
     siteItems: number;
@@ -166,12 +170,12 @@
   let siteError = $state<string | undefined>();
 
   function showSite(origin: string, config: StoredConfig): void {
-    const { settings, rules, overrides } = config.personal;
-    const enabled = [...rules, ...overrides].filter((item) => item.enabled);
+    const enabled = [...effectiveRules(config, origin), ...effectiveOverrides(config, origin)];
     site = {
       origin,
-      saved: siteLocaleOf(settings, origin),
-      defaultLocale: defaultLocaleOf(settings),
+      saved: siteLocaleOf(config.personal.settings, origin),
+      team: siteLocaleOf(config.team?.settings ?? {}, origin),
+      defaultLocale: defaultLocaleOf(effectiveSettings(config)),
       siteItems: siteItemsFor(enabled, origin).length,
     };
   }
@@ -312,7 +316,9 @@
       </div>
       {#if site.saved === undefined}
         <span class="shrink-0 text-slate-400" data-testid="site-locale-default">
-          {site.defaultLocale.toUpperCase()} (default)
+          {site.team === undefined
+            ? `${site.defaultLocale.toUpperCase()} (default)`
+            : `${site.team.toUpperCase()} (team)`}
         </span>
       {:else}
         <button
@@ -421,7 +427,9 @@
           <p class="font-medium text-slate-700">Record</p>
           <ul class="font-mono text-slate-600">
             {#each view.report.overrides as applied (applied.id)}
-              <li data-testid="report-override">{applied.key} ← override “{applied.name}”</li>
+              <li data-testid="report-override">
+                {applied.key} ← {applied.layer === undefined ? '' : `${applied.layer} `}override “{applied.name}”
+              </li>
             {/each}
           </ul>
         </div>
@@ -432,7 +440,8 @@
           <ul class="text-amber-800">
             {#each view.report.unmatchedSiteRules ?? [] as unmatched (unmatched.id)}
               <li data-testid="report-unmatched-rule">
-                site rule “{unmatched.name}” matched no field
+                {unmatched.layer === undefined ? '' : `${unmatched.layer} `}site rule “{unmatched.name}”
+                matched no field
               </li>
             {/each}
             {#each view.report.invalidOverrides ?? [] as bad (bad.id)}
@@ -441,9 +450,7 @@
               </li>
             {/each}
             {#each view.report.shadowedOverrides ?? [] as shadowed (shadowed.id)}
-              <li data-testid="report-shadowed">
-                {shadowed.key} override “{shadowed.name}” shadowed by “{shadowed.by}”
-              </li>
+              <li data-testid="report-shadowed">{describeShadowed(shadowed)}</li>
             {/each}
           </ul>
         </div>
@@ -491,6 +498,19 @@
                     <span data-testid="field-decided-by">
                       {field.rule === undefined ? field.decidedBy : `rule: ${field.rule.name}`}
                     </span>
+                    {#if field.rule?.layer !== undefined}
+                      <span
+                        class={[
+                          'rounded px-1',
+                          field.rule.layer === 'team'
+                            ? 'bg-amber-100 text-amber-800'
+                            : 'bg-sky-100 text-sky-800',
+                        ]}
+                        data-testid="field-rule-layer"
+                      >
+                        {field.rule.layer}
+                      </span>
+                    {/if}
                   </span>
                   <span
                     class="block truncate font-mono text-xs text-slate-700"

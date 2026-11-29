@@ -4,6 +4,13 @@ import type { Locale } from '../../src/shared/locale';
 import { pasteRule, upsertById, type FieldRule } from '../../src/shared/rules';
 import { moveInTier } from '../../src/shared/sites';
 import {
+  duplicateToPersonal,
+  importTeam,
+  removeTeam,
+  withTeamItemDisabled,
+  type TeamLayer,
+} from '../../src/shared/team';
+import {
   CONFIG_KEY,
   defaultConfig,
   loadConfig,
@@ -19,11 +26,18 @@ import {
   type StoredConfig,
 } from '../../src/shared/settings';
 
-/** The personal field rules, record overrides and settings, kept in step with `storage.local`. */
+/**
+ * The personal field rules, record overrides and settings, and the team layer
+ * beneath them, kept in step with `storage.local`.
+ */
 class RulesStore {
   rules = $state<FieldRule[]>([]);
   overrides = $state<RecordOverride[]>([]);
   settings = $state<PersonalSettings>({});
+  team = $state<TeamLayer | null>(null);
+  disabledTeamIds = $state<ReadonlySet<string>>(new Set());
+  /** The whole config as last shown, for the layered lookups in `team.ts`. */
+  config = $state<StoredConfig>(defaultConfig());
   loaded = $state(false);
   error = $state<string | undefined>(undefined);
 
@@ -35,6 +49,9 @@ class RulesStore {
     this.rules = config.personal.rules;
     this.overrides = config.personal.overrides;
     this.settings = config.personal.settings;
+    this.team = config.team;
+    this.disabledTeamIds = new Set(config.disabledTeamRuleIds);
+    this.config = config;
   }
 
   async load(): Promise<void> {
@@ -132,6 +149,27 @@ class RulesStore {
 
   moveOverride(id: string, beforeId: string | undefined): Promise<void> {
     return this.#saveOverrides((list) => moveInTier(list, id, beforeId));
+  }
+
+  /** Replace the team layer, dropping the personal items it now carries. */
+  importTeam(team: TeamLayer, removeMine: readonly string[]): Promise<void> {
+    return this.#save((config) => importTeam(config, team, removeMine));
+  }
+
+  removeTeam(): Promise<void> {
+    return this.#save(removeTeam);
+  }
+
+  /** Turn a team rule or override off (or on) for this user only. */
+  setTeamItemDisabled(id: string, disabled: boolean): Promise<void> {
+    return this.#save((config) => withTeamItemDisabled(config, id, disabled));
+  }
+
+  /** Copy a team rule or override into the personal layer; returns the copy's id. */
+  async duplicate(id: string): Promise<string> {
+    const copy = crypto.randomUUID();
+    await this.#save((config) => duplicateToPersonal(config, id, copy));
+    return copy;
   }
 }
 

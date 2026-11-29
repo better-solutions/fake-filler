@@ -5,7 +5,6 @@ import { resolveLocale, type Locale, type LocaleDecision } from '../shared/local
 import { applyOverrides, type AppliedOverride, type ShadowedOverride } from '../shared/overrides';
 import type { PersonRecord } from '../shared/record';
 import { unmatchedSiteRules } from '../shared/rules';
-import { orderForOrigin } from '../shared/sites';
 import { mergeFrameFields, unreachableOrigins } from '../shared/frames';
 import {
   parseClassifyFrameResult,
@@ -19,6 +18,14 @@ import type { FillReport } from '../shared/report';
 import { injectEngine, injectEngineAllFrames, malformed, TOP_FRAME_ID } from './engine';
 import { parseTabSession, tabSessionKey, type TabSession } from '../shared/session';
 import { showFillBadge, showRestrictedBadge } from './badge';
+import {
+  effectiveOverrides,
+  effectiveRules,
+  effectiveSettings,
+  layerOfRule,
+  teamConfigRef,
+  type Layer,
+} from '../shared/team';
 import {
   loadConfig,
   originOf,
@@ -63,17 +70,21 @@ export async function runFill(
   }
   // Locale lookup and saving key on the top-level tab's origin, whichever frame holds the fields.
   const origin = originOf(url);
-  const {
-    settings,
-    rules: allRules,
-    overrides: allOverrides,
-  } = (await saveFillAsAndLoad(origin, fillAs)).personal;
-  // Site rules for this tab's origin run before the global ones; other sites' rules not at all.
-  const rules = orderForOrigin(
-    allRules.filter((rule) => rule.enabled),
-    origin,
-  );
-  const overrides = orderForOrigin(allOverrides, origin);
+  const config = await saveFillAsAndLoad(origin, fillAs);
+  const settings = effectiveSettings(config);
+  // Site rules for this tab's origin run before the global ones, personal before team within
+  // each; other sites' rules and team items the user turned off not at all.
+  const rules = effectiveRules(config, origin);
+  // Layers are named in the report only when a team config is in play.
+  const overrides =
+    config.team === null
+      ? // eslint-disable-next-line @typescript-eslint/no-unused-vars
+        effectiveOverrides(config, origin).map(({ layer: _layer, ...override }) => override)
+      : effectiveOverrides(config, origin);
+  const layered = <T extends { id: string }>(ref: T): T & { layer?: Layer } => {
+    const layer = config.team === null ? undefined : layerOfRule(config, ref.id);
+    return layer === undefined ? ref : { ...ref, layer };
+  };
   const requested = fillAs ?? requestedLocale(settings, origin);
   const safePhones = pinnedSafePhones ?? settings.safePhones;
 
@@ -128,9 +139,11 @@ export async function runFill(
   if (main === undefined) throw malformed(tabId);
   const unreachable = everyFrame ? await unreachableOf(tabId, injected) : [];
   const ruleErrors = [...new Set(filled.flatMap((frame) => frame.ruleErrors ?? []))];
-  const fields = mergeFrameFields(filled);
+  const fields = mergeFrameFields(filled).map((field) =>
+    field.rule === undefined ? field : { ...field, rule: layered(field.rule) },
+  );
   // Only a page fill saw every field a site rule could have matched.
-  const unmatched = scope === 'page' ? unmatchedSiteRules(rules, origin, fields) : [];
+  const unmatched = scope === 'page' ? unmatchedSiteRules(rules, origin, fields).map(layered) : [];
 
   const report: FillReport = {
     pageUrl: main.url,
@@ -146,6 +159,7 @@ export async function runFill(
     ...(unmatched.length === 0 ? {} : { unmatchedSiteRules: unmatched }),
     ...(ruleErrors.length === 0 ? {} : { ruleErrors }),
     ...(unreachable.length === 0 ? {} : { unreachable }),
+    teamConfig: teamConfigRef(config.team),
   };
   const session: TabSession = { record, report };
   await browser.storage.session.set({ [tabSessionKey(tabId)]: session });

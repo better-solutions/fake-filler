@@ -3,6 +3,7 @@ import {
   applyOverrides,
   displayOverrideName,
   parseOverrideJson,
+  describeShadowed,
   shadowedOverrides,
   validateOverride,
   type RecordOverride,
@@ -144,5 +145,23 @@ describe('shadowedOverrides', () => {
         override({ id: 'c', name: 'C' }),
       ]),
     ).toEqual([{ key: 'email', id: 'c', name: 'C', by: 'A' }]);
+  });
+
+  it('names the layers of the shadowed and the winning override', () => {
+    const [shadowed] = shadowedOverrides([
+      { ...override({ id: 'm', name: 'My inbox' }), layer: 'mine' },
+      { ...override({ id: 't', name: 'QA catch-all' }), layer: 'team' },
+    ]);
+    expect(shadowed).toEqual({
+      key: 'email',
+      id: 't',
+      name: 'QA catch-all',
+      by: 'My inbox',
+      layer: 'team',
+      byLayer: 'mine',
+    });
+    expect(shadowed && describeShadowed(shadowed)).toBe(
+      'email: team “QA catch-all” shadowed by mine “My inbox”',
+    );
   });
 });

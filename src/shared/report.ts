@@ -81,6 +81,10 @@ export const FillReportSchema = v.object({
   ruleErrors: v.optional(v.array(v.string())),
   /** Origins of frames the extension could not reach, for "Grant access". */
   unreachable: v.optional(v.array(v.string())),
+  /** The team config the fill ran with, so mismatched versions show when fills are compared. */
+  teamConfig: v.optional(
+    v.nullable(v.object({ name: v.string(), exportedAt: v.string(), hash: v.string() })),
+  ),
 });
 export type FillReport = v.InferOutput<typeof FillReportSchema>;
 

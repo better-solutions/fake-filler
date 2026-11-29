@@ -62,8 +62,16 @@ export const FieldRuleSchema = v.object({
 });
 export type FieldRule = v.InferOutput<typeof FieldRuleSchema>;
 
+/** Which layer a rule, override or setting comes from: the user's own or the team config. */
+export const LayerSchema = v.picklist(['mine', 'team']);
+export type Layer = v.InferOutput<typeof LayerSchema>;
+
 /** The rule a field was decided by, as the fill report names it. */
-export const RuleRefSchema = v.object({ id: v.string(), name: v.string() });
+export const RuleRefSchema = v.object({
+  id: v.string(),
+  name: v.string(),
+  layer: v.optional(LayerSchema),
+});
 export type RuleRef = v.InferOutput<typeof RuleRefSchema>;
 
 // ---------------------------------------------------------------- text matching

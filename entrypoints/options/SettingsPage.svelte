@@ -1,15 +1,22 @@
 <script lang="ts">
   import { isLocale, LOCALES, type Locale } from '../../src/shared/locale';
   import { BUILT_IN_LOCALE, defaultLocaleOf, safePhonesOf } from '../../src/shared/settings';
+  import { effectiveSettings, settingSource, siteLocaleSource } from '../../src/shared/team';
   import { originOfInput } from '../../src/shared/sites';
   import SourceBadge from './SourceBadge.svelte';
   import Toggle from './Toggle.svelte';
   import { rulesStore } from './rules.svelte';
 
-  const settings = $derived(rulesStore.settings);
+  /** What fills use: team defaults and seeds beneath the user's own values. */
+  const settings = $derived(effectiveSettings(rulesStore.config));
+  const mine = $derived(rulesStore.settings);
+  const team = $derived(rulesStore.team?.settings ?? {});
   const siteEntries = $derived(
     Object.entries(settings.siteLocales ?? {}).sort(([a], [b]) => a.localeCompare(b)),
   );
+  /** What a reset falls back to: the team value, else the built-in default. */
+  const localeFallback = $derived(team.defaultLocale ?? BUILT_IN_LOCALE);
+  const phonesFallback = $derived(team.safePhones ?? false);
 
   let newOrigin = $state('');
   let newLocale = $state<Locale>('ja');
@@ -49,15 +56,18 @@
           <option value={locale}>{locale.toUpperCase()}</option>
         {/each}
       </select>
-      <SourceBadge mine={settings.defaultLocale !== undefined} testid="default-locale-source" />
-      {#if settings.defaultLocale !== undefined}
+      <SourceBadge
+        source={settingSource(rulesStore.config, 'defaultLocale')}
+        testid="default-locale-source"
+      />
+      {#if mine.defaultLocale !== undefined}
         <button
           type="button"
           class={link}
           data-testid="default-locale-reset"
           onclick={() => void rulesStore.setSetting('defaultLocale', undefined)}
         >
-          Reset to {BUILT_IN_LOCALE.toUpperCase()}
+          Reset to {localeFallback.toUpperCase()}
         </button>
       {/if}
     </div>
@@ -68,15 +78,18 @@
         label="Safe phone numbers"
         onchange={(on: boolean) => void rulesStore.setSetting('safePhones', on)}
       />
-      <SourceBadge mine={settings.safePhones !== undefined} testid="safe-phones-source" />
-      {#if settings.safePhones !== undefined}
+      <SourceBadge
+        source={settingSource(rulesStore.config, 'safePhones')}
+        testid="safe-phones-source"
+      />
+      {#if mine.safePhones !== undefined}
         <button
           type="button"
           class={link}
           data-testid="safe-phones-reset"
           onclick={() => void rulesStore.setSetting('safePhones', undefined)}
         >
-          Reset to off
+          Reset to {phonesFallback ? 'on' : 'off'}
         </button>
       {/if}
     </div>
@@ -95,6 +108,7 @@
       </thead>
       <tbody>
         {#each siteEntries as [origin, locale] (origin)}
+          {@const source = siteLocaleSource(rulesStore.config, origin)}
           <tr class="border-t border-stone-200" data-testid="site-locale-row">
             <td class="py-2 font-mono text-xs" data-testid="site-locale-origin">{origin}</td>
             <td>
@@ -113,16 +127,20 @@
               </select>
             </td>
             <td class="flex items-center justify-end gap-3 py-2">
-              <SourceBadge mine={true} testid="site-locale-row-source" />
-              <button
-                type="button"
-                class={link}
-                data-testid="site-locale-remove"
-                title="Remove: the site inherits the default locale"
-                onclick={() => void rulesStore.setSiteLocale(origin, undefined)}
-              >
-                Remove
-              </button>
+              <SourceBadge {source} testid="site-locale-row-source" />
+              {#if source === 'mine'}
+                <button
+                  type="button"
+                  class={link}
+                  data-testid="site-locale-remove"
+                  title={team.siteLocales?.[origin] === undefined
+                    ? 'Remove: the site inherits the default locale'
+                    : 'Reset: the site falls back to the team locale'}
+                  onclick={() => void rulesStore.setSiteLocale(origin, undefined)}
+                >
+                  {team.siteLocales?.[origin] === undefined ? 'Remove' : 'Reset'}
+                </button>
+              {/if}
             </td>
           </tr>
         {:else}

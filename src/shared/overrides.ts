@@ -1,7 +1,13 @@
 import * as v from 'valibot';
 import type { PersonRecord } from './record';
 import { SitesSchema } from './sites';
-import { renderTemplate, unknownPlaceholders, type RuleIssue } from './rules';
+import {
+  LayerSchema,
+  renderTemplate,
+  unknownPlaceholders,
+  type Layer,
+  type RuleIssue,
+} from './rules';
 
 /**
  * Record overrides: a whitelisted record key set from a value template. The
@@ -25,12 +31,16 @@ export const RecordOverrideSchema = v.object({
 });
 export type RecordOverride = v.InferOutput<typeof RecordOverrideSchema>;
 
+/** An override in evaluation order, with the layer it comes from when a team config is in play. */
+export type LayeredOverride = RecordOverride & { layer?: Layer | undefined };
+
 /** An override the fill applied, with the value it rendered. */
 export const AppliedOverrideSchema = v.object({
   key: OverrideKeySchema,
   id: v.string(),
   name: v.string(),
   value: v.string(),
+  layer: v.optional(LayerSchema),
 });
 export type AppliedOverride = v.InferOutput<typeof AppliedOverrideSchema>;
 
@@ -41,6 +51,8 @@ export const ShadowedOverrideSchema = v.object({
   name: v.string(),
   /** The name of the override that won. */
   by: v.string(),
+  layer: v.optional(LayerSchema),
+  byLayer: v.optional(LayerSchema),
 });
 export type ShadowedOverride = v.InferOutput<typeof ShadowedOverrideSchema>;
 
@@ -119,7 +131,7 @@ export interface OverrideResult {
  */
 export function applyOverrides(
   base: PersonRecord,
-  overrides: readonly RecordOverride[],
+  overrides: readonly LayeredOverride[],
   today: Date,
 ): OverrideResult {
   const shadowed = shadowedOverrides(overrides);
@@ -130,11 +142,12 @@ export function applyOverrides(
   for (const override of overrides) {
     if (!override.enabled || losers.has(override.id)) continue;
     const value = renderTemplate(override.template, base, today);
-    const result = {
+    const result: AppliedOverride = {
       key: override.key,
       id: override.id,
       name: displayOverrideName(override),
       value,
+      ...(override.layer === undefined ? {} : { layer: override.layer }),
     };
     if (override.key === 'email' && !isEmail(value)) {
       invalid.push(result);
@@ -168,15 +181,37 @@ export function parseOverrideJson(json: string): ParsedOverride {
 }
 
 /** Enabled overrides that an earlier enabled override for the same key shadows, in list order. */
-export function shadowedOverrides(list: readonly RecordOverride[]): ShadowedOverride[] {
-  const winners = new Map<OverrideKey, string>();
+export function shadowedOverrides(list: readonly LayeredOverride[]): ShadowedOverride[] {
+  const winners = new Map<OverrideKey, LayeredOverride>();
   const shadowed: ShadowedOverride[] = [];
   for (const override of list) {
     if (!override.enabled) continue;
-    const name = displayOverrideName(override);
-    const by = winners.get(override.key);
-    if (by === undefined) winners.set(override.key, name);
-    else shadowed.push({ key: override.key, id: override.id, name, by });
+    const winner = winners.get(override.key);
+    if (winner === undefined) {
+      winners.set(override.key, override);
+      continue;
+    }
+    shadowed.push({
+      key: override.key,
+      id: override.id,
+      name: displayOverrideName(override),
+      by: displayOverrideName(winner),
+      ...(override.layer === undefined ? {} : { layer: override.layer }),
+      ...(winner.layer === undefined ? {} : { byLayer: winner.layer }),
+    });
   }
   return shadowed;
+}
+
+/**
+ * A shadowed override as the report shows it; with layers it names them:
+ * `email: team "QA catch-all" shadowed by mine "My inbox"`.
+ */
+export function describeShadowed(shadowed: ShadowedOverride): string {
+  if (shadowed.layer === undefined && shadowed.byLayer === undefined) {
+    return `${shadowed.key} override “${shadowed.name}” shadowed by “${shadowed.by}”`;
+  }
+  const named = (layer: Layer | undefined, name: string): string =>
+    layer === undefined ? `“${name}”` : `${layer} “${name}”`;
+  return `${shadowed.key}: ${named(shadowed.layer, shadowed.name)} shadowed by ${named(shadowed.byLayer, shadowed.by)}`;
 }

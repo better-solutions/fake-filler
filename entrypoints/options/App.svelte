@@ -17,6 +17,12 @@
   } from '../../src/shared/overrides';
   import { defaultLocaleOf, siteLocaleOf } from '../../src/shared/settings';
   import {
+    effectiveOverrides,
+    effectiveSettings,
+    siteLocaleSource,
+    type Layer,
+  } from '../../src/shared/team';
+  import {
     isSiteScoped,
     orderForOrigin,
     originOfInput,
@@ -27,6 +33,8 @@
   } from '../../src/shared/sites';
   import GrantedOrigins from './GrantedOrigins.svelte';
   import SettingsPage from './SettingsPage.svelte';
+  import SourceBadge from './SourceBadge.svelte';
+  import TeamPage from './TeamPage.svelte';
   import OverrideEditor from './OverrideEditor.svelte';
   import PasteRule from './PasteRule.svelte';
   import RuleEditor from './RuleEditor.svelte';
@@ -68,11 +76,24 @@
   let access = $state<'full' | 'activeTab' | undefined>(undefined);
 
   const list: readonly Item[] = $derived(tab === 'rules' ? rulesStore.rules : rulesStore.overrides);
-  /** Tier 1: every site rule, or with a site selected, the ones that run there. */
-  const siteTier = $derived(
-    site === undefined ? list.filter((item) => isSiteScoped(item)) : siteItemsFor(list, site),
+  /** The team layer's items of the shown kind: read-only rows after the user's own in each tier. */
+  const teamList: readonly Item[] = $derived(
+    rulesStore.team === null
+      ? []
+      : tab === 'rules'
+        ? rulesStore.team.rules
+        : rulesStore.team.overrides,
   );
-  const globalTier = $derived(list.filter((item) => !isSiteScoped(item)));
+  const siteItems = (items: readonly Item[]): Item[] =>
+    site === undefined ? items.filter((item) => isSiteScoped(item)) : siteItemsFor(items, site);
+  const globalItems = (items: readonly Item[]): Item[] =>
+    items.filter((item) => !isSiteScoped(item));
+  /** Tier 1: every site rule, or with a site selected, the ones that run there. */
+  const siteTier = $derived(siteItems(list));
+  const globalTier = $derived(globalItems(list));
+  const teamSiteTier = $derived(siteItems(teamList));
+  const teamGlobalTier = $derived(globalItems(teamList));
+  const globalCount = $derived(globalTier.length + teamGlobalTier.length);
   const siteOrigins = $derived(
     [
       ...new Set([
@@ -90,19 +111,34 @@
   const selectedOverride = $derived(
     selected === undefined ? undefined : rulesStore.overrides.find((o) => o.id === selected?.id),
   );
+  /** The selected team item, shown read-only; the user's own item wins a shared id. */
+  const selectedTeamRule = $derived(
+    selected === undefined || selectedRule !== undefined
+      ? undefined
+      : rulesStore.team?.rules.find((r) => r.id === selected?.id),
+  );
+  const selectedTeamOverride = $derived(
+    selected === undefined || selectedOverride !== undefined
+      ? undefined
+      : rulesStore.team?.overrides.find((o) => o.id === selected?.id),
+  );
   /**
    * Which override shadows each one (by id), in evaluation order: on the
-   * selected site, else among the global overrides.
+   * selected site, else among the global overrides. With a team layer, the
+   * winner's layer is named.
    */
   const shadowedBy = $derived(
     new Map(
       shadowedOverrides(
-        site === undefined
-          ? rulesStore.overrides.filter((o) => !isSiteScoped(o))
-          : orderForOrigin(rulesStore.overrides, site),
-      ).map((s) => [s.id, s.by]),
+        rulesStore.team === null
+          ? site === undefined
+            ? rulesStore.overrides.filter((o) => !isSiteScoped(o))
+            : orderForOrigin(rulesStore.overrides, site)
+          : effectiveOverrides(rulesStore.config, site),
+      ).map((s) => [s.id, s.byLayer === undefined ? `“${s.by}”` : `${s.byLayer} “${s.by}”`]),
     ),
   );
+  const shownSettings = $derived(effectiveSettings(rulesStore.config));
   /** A new rule on a selected site starts scoped to its host. */
   const defaultSites = $derived(site === undefined ? [] : [hostOf(site)]);
 
@@ -262,6 +298,13 @@
     void (tab === 'rules' ? rulesStore.setEnabled(id, on) : rulesStore.setOverrideEnabled(id, on));
   }
 
+  /** Copy a team item into the personal layer and open the copy. */
+  function duplicate(id: string): void {
+    void rulesStore.duplicate(id).then((copy) => {
+      selected = { id: copy, isNew: false };
+    });
+  }
+
   /** Disable all / Enable all: the shown site rules only, never the global ones. */
   function setSiteTier(on: boolean): void {
     void rulesStore.setManyEnabled(new Set(siteTier.map((item) => item.id)), on);
@@ -282,24 +325,31 @@
   const smallButton = 'rounded border border-stone-300 bg-white px-2 py-0.5 text-xs';
 </script>
 
-{#snippet row(item: Item, siteRow: boolean)}
+{#snippet row(item: Item, siteRow: boolean, layer: Layer)}
   {@const by = shadowedBy.get(item.id)}
+  {@const team = layer === 'team'}
+  {@const offForMe = team && rulesStore.disabledTeamIds.has(item.id)}
   <li
-    draggable="true"
+    draggable={team ? 'false' : 'true'}
     class={[
       'flex cursor-pointer items-start gap-2 border-b border-stone-100 px-3 py-2',
       selected?.id === item.id ? 'bg-sky-50 ring-1 ring-sky-300 ring-inset' : 'hover:bg-stone-50',
-      !item.enabled && 'opacity-50',
+      (!item.enabled || offForMe) && 'opacity-50',
       dropAt === item.id && 'border-t-2 border-t-sky-500',
     ]}
     data-testid={tab === 'rules' ? 'rule-row' : 'override-row'}
     data-rule-id={item.id}
+    data-layer={layer}
     ondragstart={(event) => {
+      if (team) {
+        event.preventDefault();
+        return;
+      }
       dragging = { id: item.id, site: siteRow };
       event.dataTransfer?.setData('text/plain', item.id);
     }}
     ondragover={(event) => {
-      if (dragging?.site !== siteRow) return;
+      if (team || dragging?.site !== siteRow) return;
       event.preventDefault();
       dropAt = item.id;
     }}
@@ -308,11 +358,12 @@
       dropAt = undefined;
     }}
     ondrop={(event) => {
+      if (team) return;
       event.preventDefault();
       drop(item.id, siteRow);
     }}
   >
-    <span class="w-3 pt-0.5 text-xs text-stone-300">⋮</span>
+    <span class="w-3 pt-0.5 text-xs text-stone-300">{team ? '🔒' : '⋮'}</span>
     <button
       type="button"
       class="min-w-0 flex-1 text-left"
@@ -324,6 +375,11 @@
       >
         {rowName(item)}
       </span>
+      {#if team}
+        <span class="rounded bg-amber-100 px-1 text-xs text-amber-800" data-testid="row-team-badge">
+          team
+        </span>
+      {/if}
       <span class="block truncate font-mono text-xs text-stone-500">{rowSummary(item)}</span>
       {#if isSiteScoped(item)}
         <span class="block truncate text-xs text-violet-700" data-testid="row-sites">
@@ -332,17 +388,25 @@
       {/if}
       {#if by !== undefined}
         <span class="block truncate text-xs text-amber-700" data-testid="override-shadowed">
-          shadowed by “{by}”
+          shadowed by {by}
         </span>
       {/if}
     </button>
-    <Toggle
-      on={item.enabled}
-      label="Enabled"
-      onchange={(on: boolean) => {
-        toggle(item.id, on);
-      }}
-    />
+    {#if team}
+      <Toggle
+        on={!offForMe}
+        label="On for me"
+        onchange={(on: boolean) => void rulesStore.setTeamItemDisabled(item.id, !on)}
+      />
+    {:else}
+      <Toggle
+        on={item.enabled}
+        label="Enabled"
+        onchange={(on: boolean) => {
+          toggle(item.id, on);
+        }}
+      />
+    {/if}
   </li>
 {/snippet}
 
@@ -353,6 +417,9 @@
   >
     <span class="font-mono">{number}</span><span class="tracking-wide uppercase">{scope}</span>
     <span class="rounded bg-sky-100 px-1 text-sky-800">mine</span>
+    {#if rulesStore.team !== null}
+      <span>then</span><span class="rounded bg-amber-100 px-1 text-amber-800">team</span>
+    {/if}
     <span class="ml-auto">{count}</span>
   </div>
 {/snippet}
@@ -372,10 +439,10 @@
   ></li>
 {/snippet}
 
-{#snippet tier(items: readonly Item[], siteDrop: boolean)}
+{#snippet tier(items: readonly Item[], teamItems: readonly Item[], siteDrop: boolean)}
   <ul data-testid={siteDrop ? 'site-tier' : 'global-tier'}>
     {#each items as item (item.id)}
-      {@render row(item, siteDrop)}
+      {@render row(item, siteDrop, 'mine')}
     {:else}
       <li class="px-3 py-2 text-xs text-stone-400">
         {#if !rulesStore.loaded}
@@ -392,6 +459,9 @@
     {#if items.length > 0}
       {@render tierEnd(siteDrop, siteDrop ? 'end:site' : 'end:global')}
     {/if}
+    {#each teamItems as item (`team:${item.id}`)}
+      {@render row(item, siteDrop, 'team')}
+    {/each}
   </ul>
 {/snippet}
 
@@ -462,6 +532,14 @@
           onclick={() => (view = { kind: 'page', page })}
         >
           {label}
+          {#if page === 'team' && rulesStore.team !== null}
+            <span
+              class="ml-1 rounded bg-amber-100 px-1 text-xs text-amber-800"
+              data-testid="team-chip"
+            >
+              {rulesStore.team.name}
+            </span>
+          {/if}
         </button>
       {/each}
     </div>
@@ -473,6 +551,8 @@
       <h2 class="mb-4 text-lg font-semibold">{PAGES.find(([p]) => p === page)?.[1]}</h2>
       {#if page === 'settings'}
         <SettingsPage />
+      {:else if page === 'team'}
+        <TeamPage />
       {:else if page === 'origins'}
         <GrantedOrigins origins={revocable} onrevoke={revoke} error={revokeError} />
       {:else}
@@ -483,6 +563,7 @@
     <section class="flex w-md shrink-0 flex-col border-r border-stone-200">
       {#if site !== undefined}
         {@const saved = siteLocaleOf(rulesStore.settings, site)}
+        {@const shown = siteLocaleOf(shownSettings, site) ?? defaultLocaleOf(shownSettings)}
         <div class="flex flex-col gap-2 border-b border-stone-200 p-3" data-testid="site-header">
           <div class="truncate font-mono text-sm font-medium" data-testid="site-header-origin">
             {site}
@@ -495,11 +576,11 @@
                   type="button"
                   class={[
                     'px-2 py-0.5 font-medium',
-                    (saved ?? defaultLocaleOf(rulesStore.settings)) === locale
+                    shown === locale
                       ? 'bg-stone-900 text-white'
                       : 'bg-white text-stone-600 hover:bg-stone-100',
                   ]}
-                  aria-pressed={(saved ?? defaultLocaleOf(rulesStore.settings)) === locale}
+                  aria-pressed={shown === locale}
                   data-testid={`site-locale-${locale}`}
                   onclick={() => {
                     if (site !== undefined) void rulesStore.setSiteLocale(site, locale);
@@ -509,15 +590,10 @@
                 </button>
               {/each}
             </div>
-            <span
-              class={[
-                'rounded px-1',
-                saved === undefined ? 'bg-stone-200 text-stone-600' : 'bg-sky-100 text-sky-800',
-              ]}
-              data-testid="site-locale-source"
-            >
-              {saved === undefined ? 'default' : 'mine'}
-            </span>
+            <SourceBadge
+              source={siteLocaleSource(rulesStore.config, site)}
+              testid="site-locale-source"
+            />
             {#if saved !== undefined}
               <button
                 type="button"
@@ -610,8 +686,8 @@
         data-testid={tab === 'rules' ? 'rule-list' : 'override-list'}
       >
         <section>
-          {@render tierHeader(1, 'site', siteTier.length)}
-          {@render tier(siteTier, true)}
+          {@render tierHeader(1, 'site', siteTier.length + teamSiteTier.length)}
+          {@render tier(siteTier, teamSiteTier, true)}
         </section>
         <section>
           {#if site !== undefined && !globalsOpen}
@@ -621,18 +697,42 @@
               data-testid="globals-toggle"
               onclick={() => (globalsOpen = true)}
             >
-              ▸ then {globalTier.length} global {globalTier.length === 1 ? 'rule' : 'rules'}
+              ▸ then {globalCount} global {globalCount === 1 ? 'rule' : 'rules'}
             </button>
           {:else}
-            {@render tierHeader(2, 'global', globalTier.length)}
-            {@render tier(globalTier, false)}
+            {@render tierHeader(2, 'global', globalTier.length + teamGlobalTier.length)}
+            {@render tier(globalTier, teamGlobalTier, false)}
           {/if}
         </section>
       </div>
     </section>
 
     <main class="flex-1 overflow-y-auto bg-stone-50 p-6">
-      {#if tab === 'overrides' && selected !== undefined && (selected.isNew || selectedOverride !== undefined)}
+      {#if tab === 'overrides' && selectedTeamOverride !== undefined}
+        {#key selectedTeamOverride.id}
+          <div class="max-w-xl">
+            <OverrideEditor
+              override={selectedTeamOverride}
+              newId={selectedTeamOverride.id}
+              onsave={() => undefined}
+              ondelete={() => undefined}
+              onduplicate={duplicate}
+            />
+          </div>
+        {/key}
+      {:else if tab === 'rules' && selectedTeamRule !== undefined}
+        {#key selectedTeamRule.id}
+          <div class="max-w-xl">
+            <RuleEditor
+              rule={selectedTeamRule}
+              newId={selectedTeamRule.id}
+              onsave={() => undefined}
+              ondelete={() => undefined}
+              onduplicate={duplicate}
+            />
+          </div>
+        {/key}
+      {:else if tab === 'overrides' && selected !== undefined && (selected.isNew || selectedOverride !== undefined)}
         {#key selected.id}
           <div class="max-w-xl">
             <OverrideEditor

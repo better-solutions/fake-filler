@@ -15,6 +15,7 @@
     defaultSites = [],
     onsave,
     ondelete,
+    onduplicate,
   }: {
     /** The saved override being edited; unset for a new one. */
     override: RecordOverride | undefined;
@@ -24,7 +25,11 @@
     defaultSites?: readonly string[];
     onsave: (override: RecordOverride) => void;
     ondelete: (id: string) => void;
+    /** Set for a team item: the editor is read-only and offers a personal copy instead. */
+    onduplicate?: ((id: string) => void) | undefined;
   } = $props();
+
+  const readonly = $derived(onduplicate !== undefined);
 
   /** A fixed person for the samples, so they stay put while typing. */
   const SAMPLE_SEED = 20261129;
@@ -54,6 +59,7 @@
   }
 
   function save(): void {
+    if (readonly) return;
     notice = undefined;
     const next = current();
     const sites = next.sites ?? [];
@@ -88,78 +94,102 @@
   }}
 >
   <h2 class="text-lg font-semibold">
-    {override === undefined ? 'New record override' : 'Edit record override'}
+    {readonly
+      ? 'Team record override 🔒'
+      : override === undefined
+        ? 'New record override'
+        : 'Edit record override'}
   </h2>
+  {#if readonly}
+    <p class="text-xs text-stone-500" data-testid="team-readonly">
+      From the team config: read-only. Turn it off for yourself in the list, or duplicate it to edit
+      a copy.
+    </p>
+  {/if}
+  <fieldset class="flex flex-col gap-4" disabled={readonly}>
+    <label class="flex flex-col gap-1 text-sm">
+      <span class="font-medium">Name</span>
+      <input
+        class={input}
+        placeholder={generatedOverrideName(draft)}
+        data-testid="override-name"
+        bind:value={draft.name}
+      />
+    </label>
 
-  <label class="flex flex-col gap-1 text-sm">
-    <span class="font-medium">Name</span>
-    <input
-      class={input}
-      placeholder={generatedOverrideName(draft)}
-      data-testid="override-name"
-      bind:value={draft.name}
-    />
-  </label>
+    <label class="flex flex-col gap-1 text-sm">
+      <span class="font-medium">Sites</span>
+      <textarea
+        class={`${input} font-mono`}
+        rows="2"
+        placeholder="one host pattern per line, e.g. *.example.com; blank = global"
+        data-testid="override-sites"
+        bind:value={sitesText}></textarea>
+    </label>
 
-  <label class="flex flex-col gap-1 text-sm">
-    <span class="font-medium">Sites</span>
-    <textarea
-      class={`${input} font-mono`}
-      rows="2"
-      placeholder="one host pattern per line, e.g. *.example.com; blank = global"
-      data-testid="override-sites"
-      bind:value={sitesText}></textarea>
-  </label>
+    <label class="flex flex-col gap-1 text-sm">
+      <span class="font-medium">Record key</span>
+      <select class={input} data-testid="override-key" bind:value={draft.key}>
+        {#each OVERRIDE_KEYS as key (key)}
+          <option value={key}>{key}</option>
+        {/each}
+      </select>
+    </label>
 
-  <label class="flex flex-col gap-1 text-sm">
-    <span class="font-medium">Record key</span>
-    <select class={input} data-testid="override-key" bind:value={draft.key}>
-      {#each OVERRIDE_KEYS as key (key)}
-        <option value={key}>{key}</option>
+    <label class="flex flex-col gap-1 text-sm">
+      <span class="font-medium">Value template</span>
+      <input
+        class={`${input} font-mono`}
+        placeholder="me+&#123;seed&#125;@company.com"
+        data-testid="override-template"
+        bind:value={draft.template}
+      />
+      {#each issues.filter((issue) => issue.path !== 'sites') as issue (issue.message)}
+        <p class="text-xs text-red-700" data-testid="override-error" data-path={issue.path}>
+          ✕ {issue.message}
+        </p>
       {/each}
-    </select>
-  </label>
+    </label>
+    <p class="font-mono text-xs text-stone-500">{PLACEHOLDERS.join(' ')}</p>
+    <p class="text-xs text-stone-500">
+      Every field, frame and same-person fill reads this value. Per key, the first enabled override
+      in the list wins.
+    </p>
 
-  <label class="flex flex-col gap-1 text-sm">
-    <span class="font-medium">Value template</span>
-    <input
-      class={`${input} font-mono`}
-      placeholder="me+&#123;seed&#125;@company.com"
-      data-testid="override-template"
-      bind:value={draft.template}
-    />
-    {#each issues.filter((issue) => issue.path !== 'sites') as issue (issue.message)}
-      <p class="text-xs text-red-700" data-testid="override-error" data-path={issue.path}>
-        ✕ {issue.message}
-      </p>
-    {/each}
-  </label>
-  <p class="font-mono text-xs text-stone-500">{PLACEHOLDERS.join(' ')}</p>
-  <p class="text-xs text-stone-500">
-    Every field, frame and same-person fill reads this value. Per key, the first enabled override in
-    the list wins.
-  </p>
-
-  <div class="rounded border border-stone-200 bg-white p-3 text-xs" data-testid="override-sample">
-    <div class="mb-1 font-medium">Sample</div>
-    <div class="flex gap-2">
-      <span class="w-6 text-stone-500">JA</span>
-      <span class="font-mono break-all" data-testid="override-sample-ja">{sample('ja')}</span>
+    <div class="rounded border border-stone-200 bg-white p-3 text-xs" data-testid="override-sample">
+      <div class="mb-1 font-medium">Sample</div>
+      <div class="flex gap-2">
+        <span class="w-6 text-stone-500">JA</span>
+        <span class="font-mono break-all" data-testid="override-sample-ja">{sample('ja')}</span>
+      </div>
+      <div class="flex gap-2">
+        <span class="w-6 text-stone-500">EN</span>
+        <span class="font-mono break-all" data-testid="override-sample-en">{sample('en')}</span>
+      </div>
     </div>
-    <div class="flex gap-2">
-      <span class="w-6 text-stone-500">EN</span>
-      <span class="font-mono break-all" data-testid="override-sample-en">{sample('en')}</span>
-    </div>
-  </div>
+  </fieldset>
 
   <div class="flex items-center gap-2">
-    <button
-      type="submit"
-      class="rounded bg-stone-900 px-3 py-1 text-sm text-white"
-      data-testid="override-save"
-    >
-      Save
-    </button>
+    {#if readonly}
+      <button
+        type="button"
+        class="rounded bg-stone-900 px-3 py-1 text-sm text-white"
+        data-testid="override-duplicate"
+        onclick={() => {
+          onduplicate?.(draft.id);
+        }}
+      >
+        Duplicate to personal
+      </button>
+    {:else}
+      <button
+        type="submit"
+        class="rounded bg-stone-900 px-3 py-1 text-sm text-white"
+        data-testid="override-save"
+      >
+        Save
+      </button>
+    {/if}
     <button
       type="button"
       class="rounded border border-stone-300 bg-white px-3 py-1 text-sm"
@@ -167,7 +197,7 @@
     >
       Copy as JSON
     </button>
-    {#if override !== undefined}
+    {#if override !== undefined && !readonly}
       <button
         type="button"
         class="ml-auto rounded border border-red-300 bg-white px-3 py-1 text-sm text-red-700"
