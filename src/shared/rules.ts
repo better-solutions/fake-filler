@@ -340,8 +340,8 @@ export function displayName(rule: FieldRule): string {
 
 // ---------------------------------------------------------------- list operations
 
-/** Move the rule (or override) with `id` to position `to` (clamped). */
-export function moveRule<T extends { id: string }>(
+/** Move the item (rule or override) with `id` to position `to` (clamped). */
+export function moveById<T extends { id: string }>(
   rules: readonly T[],
   id: string,
   to: number,
@@ -354,11 +354,11 @@ export function moveRule<T extends { id: string }>(
   return [...rest.slice(0, at), moving, ...rest.slice(at)];
 }
 
-/** Add or replace the rule with the same id. */
-export function upsertRule(rules: readonly FieldRule[], rule: FieldRule): FieldRule[] {
-  return rules.some((r) => r.id === rule.id)
-    ? rules.map((r) => (r.id === rule.id ? rule : r))
-    : [...rules, rule];
+/** Add, or replace the item (rule or override) with the same id. */
+export function upsertById<T extends { id: string }>(items: readonly T[], item: T): T[] {
+  return items.some((i) => i.id === item.id)
+    ? items.map((i) => (i.id === item.id ? item : i))
+    : [...items, item];
 }
 
 export function ruleToJson(rule: FieldRule): string {

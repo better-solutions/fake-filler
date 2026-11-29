@@ -1,8 +1,14 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { describeAction, displayName, type FieldRule } from '../../src/shared/rules';
+  import {
+    describeAction,
+    displayName,
+    parseRuleJson,
+    type FieldRule,
+  } from '../../src/shared/rules';
   import {
     displayOverrideName,
+    parseOverrideJson,
     shadowedOverrides,
     type RecordOverride,
   } from '../../src/shared/overrides';
@@ -53,6 +59,24 @@
   function saveOverride(override: RecordOverride): void {
     selected = { id: override.id, isNew: false };
     void rulesStore.upsertOverride(override);
+  }
+
+  function parseRule(json: string): { ok: true; value: FieldRule } | { ok: false; error: string } {
+    const parsed = parseRuleJson(json);
+    return parsed.ok ? { ok: true, value: parsed.rule } : parsed;
+  }
+
+  function parseOverride(
+    json: string,
+  ): { ok: true; value: RecordOverride } | { ok: false; error: string } {
+    const parsed = parseOverrideJson(json);
+    return parsed.ok ? { ok: true, value: parsed.override } : parsed;
+  }
+
+  function pasteOverride(override: RecordOverride): void {
+    // A pasted copy of an existing override gets its own id.
+    const taken = rulesStore.overrides.some((o) => o.id === override.id);
+    saveOverride(taken ? { ...override, id: crypto.randomUUID() } : override);
   }
 
   function removeOverride(id: string): void {
@@ -170,7 +194,11 @@
           </button>
         {/each}
         <span class="flex-1"></span>
-        {#if tab === 'rules'}<PasteRule onpaste={paste} />{/if}
+        {#if tab === 'rules'}
+          <PasteRule parse={parseRule} onpaste={paste} />
+        {:else}
+          <PasteRule parse={parseOverride} onpaste={pasteOverride} what="override" />
+        {/if}
         <button
           type="button"
           class="rounded bg-stone-900 px-2 py-1 text-sm text-white"

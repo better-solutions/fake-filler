@@ -81,6 +81,7 @@ export async function runFill(
   let decision: LocaleDecision;
   let applied: readonly AppliedOverride[];
   let shadowed: readonly ShadowedOverride[];
+  let invalid: readonly AppliedOverride[];
   let frames: readonly number[] = injected;
   if (stored === undefined) {
     const classified = await classifyFrames(tabId, injected, {
@@ -96,13 +97,16 @@ export async function runFill(
     const today = (generateOptions.clock ?? (() => new Date()))();
     const built = generate({ ...generateOptions, clock: () => today, locale: decision.locale });
     // Overrides become the record's own values, so every frame and later same-person fill agrees.
-    ({ record, applied, shadowed } = applyOverrides(built, overrides, today));
+    ({ record, applied, shadowed, invalid } = applyOverrides(built, overrides, today));
   } else {
     // The same person keeps their locale and overridden values, whatever the site asks for now.
     record = stored.record;
     decision = { locale: record.locale };
     applied = stored.report.overrides ?? [];
+    // Lists of the stored person's overrides: they describe the values this record holds,
+    // even if the overrides were edited since.
     shadowed = stored.report.shadowedOverrides ?? [];
+    invalid = stored.report.invalidOverrides ?? [];
   }
 
   const request: FillFrameRequest = {
@@ -128,6 +132,7 @@ export async function runFill(
     fields: mergeFrameFields(filled),
     ...(applied.length === 0 ? {} : { overrides: [...applied] }),
     ...(shadowed.length === 0 ? {} : { shadowedOverrides: [...shadowed] }),
+    ...(invalid.length === 0 ? {} : { invalidOverrides: [...invalid] }),
     ...(ruleErrors.length === 0 ? {} : { ruleErrors }),
     ...(unreachable.length === 0 ? {} : { unreachable }),
   };

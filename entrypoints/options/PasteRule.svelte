@@ -1,19 +1,27 @@
-<script lang="ts">
-  import { parseRuleJson, type FieldRule } from '../../src/shared/rules';
-
-  let { onpaste }: { onpaste: (rule: FieldRule) => void } = $props();
+<script lang="ts" generics="T">
+  let {
+    parse,
+    onpaste,
+    what = 'rule',
+  }: {
+    /** Turn pasted JSON into an item, or say why it is not one. */
+    parse: (json: string) => { ok: true; value: T } | { ok: false; error: string };
+    onpaste: (item: T) => void;
+    /** What is pasted: `rule` or `override`. */
+    what?: string;
+  } = $props();
 
   let open = $state(false);
   let text = $state('');
   let error = $state<string | undefined>(undefined);
 
   function add(): void {
-    const parsed = parseRuleJson(text);
+    const parsed = parse(text);
     if (!parsed.ok) {
       error = parsed.error;
       return;
     }
-    onpaste(parsed.rule);
+    onpaste(parsed.value);
     open = false;
     text = '';
     error = undefined;
@@ -27,7 +35,7 @@
     data-testid="paste-rule"
     onclick={() => (open = !open)}
   >
-    Paste rule
+    Paste {what}
   </button>
   {#if open}
     <div
@@ -35,7 +43,7 @@
     >
       <textarea
         class="h-32 rounded border border-stone-300 p-1 font-mono text-xs"
-        placeholder="Paste a rule copied with “Copy as JSON”"
+        placeholder={`Paste a ${what} copied with “Copy as JSON”`}
         data-testid="paste-rule-text"
         bind:value={text}></textarea>
       {#if error}<p class="font-mono text-xs text-red-700" data-testid="paste-rule-error">

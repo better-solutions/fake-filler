@@ -82,3 +82,35 @@ test('record overrides reach every frame and the same-person fill, and the repor
     'email override “Later email” shadowed by “QA catch-all”',
   );
 });
+
+test('a pasted email override fills the email and its confirm field', async ({
+  context,
+  serviceWorker,
+  extensionId,
+}) => {
+  const options = await context.newPage();
+  await options.goto(`chrome-extension://${extensionId}/options.html`);
+  await options.getByTestId('tab-overrides').click();
+  await options.getByTestId('paste-rule').click();
+  await options.getByTestId('paste-rule-text').fill(
+    JSON.stringify({
+      id: 'qa',
+      name: 'QA catch-all',
+      enabled: true,
+      key: 'email',
+      template: '{given}.{family}@qa.company.jp',
+    }),
+  );
+  await options.getByTestId('paste-rule-add').click();
+  await expect(options.getByTestId('override-row-name')).toHaveText(['QA catch-all']);
+
+  const url = `${APP_ORIGIN}/en-signup.html`;
+  const page = await context.newPage();
+  await page.goto(url);
+  const tabId = await tabIdOf(serviceWorker, url);
+  await runCommand(serviceWorker, COMMANDS.fillPage, tabId);
+  const { email } = await storedRecord(serviceWorker, tabId);
+  expect(email).toMatch(/^[a-z]+\.[a-z]+@qa\.company\.jp$/);
+  await expect(page.locator('[name=contact]')).toHaveValue(email);
+  await expect(page.locator('[name=contact2]')).toHaveValue(email);
+});

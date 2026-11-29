@@ -104,47 +104,46 @@ export interface OverrideResult {
   record: PersonRecord;
   applied: AppliedOverride[];
   shadowed: ShadowedOverride[];
+  /** Winning overrides left out because they rendered unusable for this person. */
+  invalid: AppliedOverride[];
 }
 
 /**
  * Apply the enabled overrides in list order: the first per key wins, later
- * ones for that key are shadowed. An email override that renders invalid for
- * this person (passed save-time checks with other samples) is left out.
+ * ones for that key are shadowed. A winning email override that renders an
+ * invalid email for this person (it passed save-time checks with the sample
+ * people) is left out and reported as invalid; the generated email stays.
  */
 export function applyOverrides(
   base: PersonRecord,
   overrides: readonly RecordOverride[],
   today: Date,
 ): OverrideResult {
+  const shadowed = shadowedOverrides(overrides);
+  const losers = new Set(shadowed.map((o) => o.id));
   let record = base;
   const applied: AppliedOverride[] = [];
-  const shadowed: ShadowedOverride[] = [];
+  const invalid: AppliedOverride[] = [];
   for (const override of overrides) {
-    if (!override.enabled) continue;
-    const name = displayOverrideName(override);
-    const winner = applied.find((o) => o.key === override.key);
-    if (winner !== undefined) {
-      shadowed.push({ key: override.key, id: override.id, name, by: winner.name });
+    if (!override.enabled || losers.has(override.id)) continue;
+    const value = renderTemplate(override.template, base, today);
+    const result = {
+      key: override.key,
+      id: override.id,
+      name: displayOverrideName(override),
+      value,
+    };
+    if (override.key === 'email' && !isEmail(value)) {
+      invalid.push(result);
       continue;
     }
-    const value = renderTemplate(override.template, base, today);
-    if (override.key === 'email' && !isEmail(value)) continue;
     record = withValue(record, override.key, value);
-    applied.push({ key: override.key, id: override.id, name, value });
+    applied.push(result);
   }
-  return { record, applied, shadowed };
+  return { record, applied, shadowed, invalid };
 }
 
 // ---------------------------------------------------------------- list operations
-
-export function upsertOverride(
-  list: readonly RecordOverride[],
-  override: RecordOverride,
-): RecordOverride[] {
-  return list.some((o) => o.id === override.id)
-    ? list.map((o) => (o.id === override.id ? override : o))
-    : [...list, override];
-}
 
 export type ParsedOverride = { ok: true; override: RecordOverride } | { ok: false; error: string };
 

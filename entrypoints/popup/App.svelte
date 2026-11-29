@@ -406,11 +406,16 @@
           </ul>
         </div>
       {/if}
-      {#if view.report.shadowedOverrides !== undefined && view.report.shadowedOverrides.length > 0}
+      {#if (view.report.shadowedOverrides ?? []).length > 0 || (view.report.invalidOverrides ?? []).length > 0}
         <div class="mb-2 text-xs" data-testid="report-rules">
           <p class="font-medium text-slate-700">Rules</p>
           <ul class="text-amber-800">
-            {#each view.report.shadowedOverrides as shadowed (shadowed.id)}
+            {#each view.report.invalidOverrides ?? [] as bad (bad.id)}
+              <li data-testid="report-invalid-override">
+                {bad.key} override “{bad.name}” not applied: “{bad.value}” is not a valid {bad.key}
+              </li>
+            {/each}
+            {#each view.report.shadowedOverrides ?? [] as shadowed (shadowed.id)}
               <li data-testid="report-shadowed">
                 {shadowed.key} override “{shadowed.name}” shadowed by “{shadowed.by}”
               </li>

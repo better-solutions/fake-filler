@@ -1,6 +1,6 @@
 import { browser } from 'wxt/browser';
-import { upsertOverride, type RecordOverride } from '../../src/shared/overrides';
-import { moveRule, pasteRule, upsertRule, type FieldRule } from '../../src/shared/rules';
+import { type RecordOverride } from '../../src/shared/overrides';
+import { moveById, pasteRule, upsertById, type FieldRule } from '../../src/shared/rules';
 import {
   CONFIG_KEY,
   defaultConfig,
@@ -59,7 +59,7 @@ class RulesStore {
   }
 
   upsert(rule: FieldRule): Promise<void> {
-    return this.#saveRules((rules) => upsertRule(rules, rule));
+    return this.#saveRules((rules) => upsertById(rules, rule));
   }
 
   remove(id: string): Promise<void> {
@@ -73,7 +73,7 @@ class RulesStore {
   }
 
   move(id: string, to: number): Promise<void> {
-    return this.#saveRules((rules) => moveRule(rules, id, to));
+    return this.#saveRules((rules) => moveById(rules, id, to));
   }
 
   /** Append a pasted rule; returns the id it got (a new one when it collided). */
@@ -85,7 +85,7 @@ class RulesStore {
   }
 
   upsertOverride(override: RecordOverride): Promise<void> {
-    return this.#saveOverrides((list) => upsertOverride(list, override));
+    return this.#saveOverrides((list) => upsertById(list, override));
   }
 
   removeOverride(id: string): Promise<void> {
@@ -97,7 +97,7 @@ class RulesStore {
   }
 
   moveOverride(id: string, to: number): Promise<void> {
-    return this.#saveOverrides((list) => moveRule(list, id, to));
+    return this.#saveOverrides((list) => moveById(list, id, to));
   }
 }
 

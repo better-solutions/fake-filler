@@ -7,14 +7,14 @@ import {
   formatHintsOfRule,
   generatedName,
   matchesText,
-  moveRule,
+  moveById,
   parseRuleJson,
   pasteRule,
   renderTemplate,
   ruleToJson,
   validateRule,
   unknownPlaceholders,
-  upsertRule,
+  upsertById,
   type FieldRule,
 } from './rules';
 import { defaultConfig, readConfig, withRules } from './settings';
@@ -175,8 +175,8 @@ describe('applicableFormats', () => {
 describe('list operations', () => {
   it('moves a rule within the list', () => {
     const rules = [rule({ id: 'a' }), rule({ id: 'b' }), rule({ id: 'c' })];
-    expect(moveRule(rules, 'c', 0).map((r) => r.id)).toEqual(['c', 'a', 'b']);
-    expect(moveRule(rules, 'a', 2).map((r) => r.id)).toEqual(['b', 'c', 'a']);
+    expect(moveById(rules, 'c', 0).map((r) => r.id)).toEqual(['c', 'a', 'b']);
+    expect(moveById(rules, 'a', 2).map((r) => r.id)).toEqual(['b', 'c', 'a']);
   });
 
   it('round-trips a rule through JSON, id included', () => {
@@ -218,9 +218,9 @@ describe('more rule helpers', () => {
 
   it('adds or replaces a rule by id', () => {
     const a = rule({ id: 'a' });
-    expect(upsertRule([a], { ...a, name: 'x' })).toEqual([{ ...a, name: 'x' }]);
-    expect(upsertRule([a], rule({ id: 'b' })).map((r) => r.id)).toEqual(['a', 'b']);
-    expect(moveRule([a], 'zz', 0)).toEqual([a]);
+    expect(upsertById([a], { ...a, name: 'x' })).toEqual([{ ...a, name: 'x' }]);
+    expect(upsertById([a], rule({ id: 'b' })).map((r) => r.id)).toEqual(['a', 'b']);
+    expect(moveById([a], 'zz', 0)).toEqual([a]);
   });
 
   it('describes a matcher with no condition', () => {

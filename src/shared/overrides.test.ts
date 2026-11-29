@@ -100,14 +100,22 @@ describe('applyOverrides', () => {
     expect(shadowed).toEqual([{ key: 'email', id: 'b', name: 'Second', by: 'First' }]);
   });
 
-  it('skips an email override that renders invalid for this person', () => {
-    const { record, applied } = applyOverrides(
+  it('leaves out and reports an email override that renders invalid for this person', () => {
+    const { record, applied, invalid } = applyOverrides(
       TEST_JA_RECORD,
       [override({ template: '{familyKanji}@a.com' })],
       TODAY,
     );
     expect(record.email).toBe(TEST_JA_RECORD.email);
     expect(applied).toEqual([]);
+    expect(invalid).toEqual([
+      {
+        key: 'email',
+        id: 'o1',
+        name: 'QA catch-all',
+        value: `${TEST_JA_RECORD.name.family}@a.com`,
+      },
+    ]);
   });
 });
 
