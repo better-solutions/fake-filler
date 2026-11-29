@@ -1,10 +1,12 @@
 import { browser } from 'wxt/browser';
 import { defineUnlistedScript } from 'wxt/utils/define-unlisted-script';
 import { classifyFrame, fillFrame } from '../src/engine/fill-frame';
+import { revealField } from '../src/engine/reveal';
 import {
   parseEngineRequest,
   type ClassifyFrameResult,
   type FillFrameResult,
+  type RevealFieldResult,
 } from '../src/shared/messages';
 
 /** Set on the frame's isolated world so re-injection on the next fill adds no second listener. */
@@ -19,6 +21,11 @@ export default defineUnlistedScript(() => {
     if (request === undefined) return false;
     if (request.type === 'classify-frame') {
       const result: ClassifyFrameResult = { fields: classifyFrame(document) };
+      sendResponse(result);
+      return false;
+    }
+    if (request.type === 'reveal-field') {
+      const result: RevealFieldResult = { found: revealField(document, request.key) };
       sendResponse(result);
       return false;
     }

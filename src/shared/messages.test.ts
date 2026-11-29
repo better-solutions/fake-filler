@@ -4,6 +4,7 @@ import {
   parseEngineRequest,
   parseFillFrameRequest,
   parseFillFrameResult,
+  parseRevealFieldResult,
 } from './messages';
 import { TEST_JA_RECORD, TEST_RECORD } from './test-record';
 
@@ -117,5 +118,20 @@ describe('frame fill result', () => {
   it('rejects an unknown outcome', () => {
     const bad = { ...valid, fields: [{ ...valid.fields[0], outcome: 'maybe' }] };
     expect(parseFillFrameResult(bad)).toBeUndefined();
+  });
+});
+
+describe('reveal-field', () => {
+  it('is an engine request carrying the field key', () => {
+    expect(parseEngineRequest({ type: 'reveal-field', key: 'email' })).toEqual({
+      type: 'reveal-field',
+      key: 'email',
+    });
+    expect(parseEngineRequest({ type: 'reveal-field' })).toBeUndefined();
+  });
+
+  it('answers whether the field was found', () => {
+    expect(parseRevealFieldResult({ found: false })).toEqual({ found: false });
+    expect(parseRevealFieldResult({})).toBeUndefined();
   });
 });

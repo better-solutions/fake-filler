@@ -1,9 +1,15 @@
 <script lang="ts">
   import { browser } from 'wxt/browser';
+  import { requestReveal } from '../../src/background/reveal';
   import { describePart } from '../../src/shared/field-type';
   import { describeLocale, type Locale } from '../../src/shared/locale';
   import { tabIdFromSearch } from '../../src/shared/popup-tab';
-  import type { FieldOutcome, FillReport } from '../../src/shared/report';
+  import {
+    describeAge,
+    describeOutcome,
+    type FieldOutcome,
+    type FillReport,
+  } from '../../src/shared/report';
   import { parseTabSession, tabSessionKey } from '../../src/shared/session';
   import {
     CONFIG_KEY,
@@ -36,6 +42,45 @@
     | { kind: 'error'; message: string };
 
   let view = $state<View>({ kind: 'loading' });
+  let tabId = $state<number | undefined>();
+  /** Ticks so "N min ago" stays current while the popup is open. */
+  let now = $state(Date.now());
+  /** One-line feedback for the row click and the copy button. */
+  let notice = $state<{ text: string; error: boolean } | undefined>();
+
+  $effect(() => {
+    const timer = setInterval(() => {
+      now = Date.now();
+    }, 15_000);
+    return () => {
+      clearInterval(timer);
+    };
+  });
+
+  function reveal(key: string): void {
+    if (tabId === undefined) return;
+    notice = undefined;
+    requestReveal(tabId, key)
+      .then((found) => {
+        if (!found) notice = { text: 'That field is no longer on the page.', error: true };
+      })
+      .catch((error: unknown) => {
+        notice = { text: `Could not reach the page: ${String(error)}`, error: true };
+      });
+  }
+
+  /** Copy from the click itself: the clipboard needs the user gesture. */
+  function copyReport(report: FillReport): void {
+    notice = undefined;
+    navigator.clipboard
+      .writeText(JSON.stringify(report, null, 2))
+      .then(() => {
+        notice = { text: 'Report copied as JSON.', error: false };
+      })
+      .catch((error: unknown) => {
+        notice = { text: `Could not copy: ${String(error)}`, error: true };
+      });
+  }
 
   /** The tab's top-level origin and its locale settings; unset on pages without an origin. */
   interface SiteLocale {
@@ -107,16 +152,17 @@
     browser.storage.local.onChanged.addListener(onLocalChanged);
 
     resolveTabId()
-      .then(async (tabId) => {
-        if (tabId === undefined) {
+      .then(async (id) => {
+        tabId = id;
+        if (id === undefined) {
           view = { kind: 'empty' };
           return;
         }
-        key = tabSessionKey(tabId);
+        key = tabSessionKey(id);
         const [stored, url, config] = await Promise.all([
           browser.storage.session.get(key),
           // A closed tab still shows its last report, just without the locale control.
-          browser.tabs.get(tabId).then(
+          browser.tabs.get(id).then(
             (tab) => tab.url,
             () => undefined,
           ),
@@ -209,41 +255,77 @@
     <p class="text-red-700">{view.message}</p>
   {:else}
     <section data-testid="fill-report">
-      <h2 class="text-xs text-slate-500">
-        Last fill · <span data-testid="report-page">{pagePath(view.report.pageUrl)}</span>
-      </h2>
+      <div class="flex items-baseline justify-between gap-2">
+        <h2 class="min-w-0 truncate text-xs text-slate-500">
+          Last fill · <span data-testid="report-page">{pagePath(view.report.pageUrl)}</span>
+          · <span data-testid="report-age">{describeAge(view.report.filledAt, now)}</span>
+        </h2>
+        <button
+          type="button"
+          class="shrink-0 rounded border border-slate-300 px-2 py-0.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
+          data-testid="copy-report"
+          onclick={() => {
+            if (view.kind === 'report') copyReport(view.report);
+          }}
+        >
+          Copy as JSON
+        </button>
+      </div>
       <p class="text-xs text-slate-500">
         Seed <span class="font-mono" data-testid="report-seed">{view.report.seed}</span>
       </p>
       <p class="mb-2 text-xs text-slate-500">
         Locale <span data-testid="report-locale">{describeLocale(view.report.locale)}</span>
       </p>
+      {#if notice}
+        <p
+          class={['mb-2 text-xs', notice.error ? 'text-red-700' : 'text-emerald-700']}
+          data-testid="report-notice"
+        >
+          {notice.text}
+        </p>
+      {/if}
       {#if view.report.fields.length === 0}
         <p class="text-slate-500">No fields found.</p>
       {:else}
         <ul class="divide-y divide-slate-200">
           {#each view.report.fields as field (field.key)}
-            <li class="flex items-center justify-between gap-2 py-1" data-testid="report-field">
-              <span class="min-w-0">
-                <span class="block truncate" data-field-key={field.key} title={field.reason}>
-                  {field.label || field.key}
-                </span>
-                <span class="block truncate text-xs text-slate-500">
-                  <span data-testid="field-type">
-                    {field.fieldType}{field.part === undefined
-                      ? ''
-                      : `.${describePart(field.part)}`}
-                  </span>
-                  · <span data-testid="field-decided-by">{field.decidedBy}</span>
-                </span>
-              </span>
-              <span
-                class={OUTCOME_CLASS[field.outcome]}
-                data-testid="field-outcome"
-                title={field.reason}
+            <li data-testid="report-field">
+              <button
+                type="button"
+                class="flex w-full items-center justify-between gap-2 py-1 text-left hover:bg-slate-50"
+                title="Show on page"
+                onclick={() => {
+                  reveal(field.key);
+                }}
               >
-                {field.outcome}
-              </span>
+                <span class="min-w-0">
+                  <span class="block truncate" data-field-key={field.key} title={field.reason}>
+                    {field.label || field.key}
+                  </span>
+                  <span class="block truncate text-xs text-slate-500">
+                    <span data-testid="field-type">
+                      {field.fieldType}{field.part === undefined
+                        ? ''
+                        : `.${describePart(field.part)}`}
+                    </span>
+                    · <span data-testid="field-decided-by">{field.decidedBy}</span>
+                  </span>
+                  <span
+                    class="block truncate font-mono text-xs text-slate-700"
+                    data-testid="field-value"
+                  >
+                    {field.value}
+                  </span>
+                </span>
+                <span
+                  class={[OUTCOME_CLASS[field.outcome], 'max-w-40 shrink-0 text-right break-words']}
+                  data-testid="field-outcome"
+                  title={field.reason}
+                >
+                  {describeOutcome(field)}
+                </span>
+              </button>
             </li>
           {/each}
         </ul>

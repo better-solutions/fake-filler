@@ -38,10 +38,22 @@ export const FillFrameResultSchema = v.object({
 });
 export type FillFrameResult = v.InferOutput<typeof FillFrameResultSchema>;
 
+/** Popup → content: scroll to, focus and flash the field the report knows as `key`. */
+export const RevealFieldRequestSchema = v.object({
+  type: v.literal('reveal-field'),
+  key: v.string(),
+});
+export type RevealFieldRequest = v.InferOutput<typeof RevealFieldRequestSchema>;
+
+/** Content → popup: whether the field is still on the page. */
+export const RevealFieldResultSchema = v.object({ found: v.boolean() });
+export type RevealFieldResult = v.InferOutput<typeof RevealFieldResultSchema>;
+
 /** Every request the engine answers. */
 export const EngineRequestSchema = v.variant('type', [
   ClassifyFrameRequestSchema,
   FillFrameRequestSchema,
+  RevealFieldRequestSchema,
 ]);
 export type EngineRequest = v.InferOutput<typeof EngineRequestSchema>;
 
@@ -59,4 +71,8 @@ export function parseFillFrameRequest(input: unknown): FillFrameRequest | undefi
 
 export function parseFillFrameResult(input: unknown): FillFrameResult | undefined {
   return parseWith(FillFrameResultSchema, input);
+}
+
+export function parseRevealFieldResult(input: unknown): RevealFieldResult | undefined {
+  return parseWith(RevealFieldResultSchema, input);
 }

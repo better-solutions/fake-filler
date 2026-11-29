@@ -4,12 +4,12 @@
 
 **Blocked by:** 02 — EN person record + classifier core
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Rows: label, `fieldType`, `decidedBy`, value, outcome (filled / generic / adjusted / invalid / skipped: reason / failed: reason).
-- [ ] Header: "Last fill · /path · N min ago", locale line (with upgrade reason when upgraded), record seed.
-- [ ] Clicking a row scrolls to the field and flashes it.
-- [ ] "Copy as JSON" via `navigator.clipboard` from the popup click.
-- [ ] `storage.session` per tab `{record, report}` kept across navigation until the next fill or tab close (`tabs.onRemoved`); default access level.
-- [ ] Report snapshot normalisation helper for tests (drop tab/frame ids and timings, key frames by fixture path, sort by frame then DOM order).
-- [ ] E2E: popup opened by URL shows the report of the last fill.
+- [x] Rows: label, `fieldType`, `decidedBy`, value, outcome (filled / generic / adjusted / invalid / skipped: reason / failed: reason).
+- [x] Header: "Last fill · /path · N min ago", locale line (with upgrade reason when upgraded), record seed.
+- [x] Clicking a row scrolls to the field and flashes it.
+- [x] "Copy as JSON" via `navigator.clipboard` from the popup click.
+- [x] `storage.session` per tab `{record, report}` kept across navigation until the next fill or tab close (`tabs.onRemoved`); default access level.
+- [x] Report snapshot normalisation helper for tests (drop tab/frame ids and timings, key frames by fixture path, sort by frame then DOM order). Frame keying/sorting lands with ticket 10; reports are top-frame only today.
+- [x] E2E: popup opened by URL shows the report of the last fill.

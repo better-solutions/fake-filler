@@ -8,6 +8,7 @@ import {
   type FillFrameRequest,
 } from '../shared/messages';
 import type { FillReport } from '../shared/report';
+import { injectEngine, malformed, TOP_FRAME_ID } from './engine';
 import { tabSessionKey, type TabSession } from '../shared/session';
 import {
   loadConfig,
@@ -18,9 +19,6 @@ import {
   warnSettings,
   type StoredConfig,
 } from '../shared/settings';
-
-const TOP_FRAME_ID = 0;
-const ENGINE_FILE = '/engine.js';
 
 /**
  * What a caller may pin. The locale comes from the settings and the page,
@@ -48,10 +46,7 @@ export async function fillPage(tabId: number, options: FillPageOptions = {}): Pr
   const safePhones = pinnedSafePhones ?? settings.safePhones;
 
   // Top frame only until frames land (ticket 10); a kana field in an iframe cannot upgrade yet.
-  await browser.scripting.executeScript({
-    target: { tabId, frameIds: [TOP_FRAME_ID] },
-    files: [ENGINE_FILE],
-  });
+  await injectEngine(tabId);
 
   const classifyRequest: ClassifyFrameRequest = { type: 'classify-frame' };
   const classified = parseClassifyFrameResult(
@@ -95,10 +90,6 @@ async function saveFillAsAndLoad(
     return loadConfig(area, warnSettings);
   }
   return updateConfig(area, (config) => withSiteLocale(config, origin, fillAs), warnSettings);
-}
-
-function malformed(tabId: number): Error {
-  return new Error(`Engine reply for tab ${String(tabId)} is malformed`);
 }
 
 export async function forgetTab(tabId: number): Promise<void> {

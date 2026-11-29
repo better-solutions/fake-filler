@@ -97,11 +97,51 @@ test('"Fill page" fills the plain form from one person and the popup shows the r
   await expect(popup.getByTestId('report-page')).toHaveText('/plain-form.html');
   await expect(popup.getByTestId('report-seed')).toHaveText(String(PINNED.seed));
   await expect(popup.getByTestId('report-field')).toHaveText([
-    /First name\s*givenName\s*·\s*label\s*filled/,
-    /Last name\s*familyName\s*·\s*label\s*filled/,
-    /Company\s*company\s*·\s*label\s*filled/,
-    /Agree\s*generic\s*·\s*generic\s*generic/,
+    new RegExp(`First name\\s*givenName\\s*·\\s*label\\s*${record.name.given}\\s*filled`),
+    new RegExp(`Last name\\s*familyName\\s*·\\s*label\\s*${record.name.family}\\s*filled`),
+    /Company\s*company\s*·\s*label\s*.+\s*filled/,
+    /Agree\s*generic\s*·\s*generic\s*true\s*generic/,
   ]);
+});
+
+test('the popup report jumps to a field and copies itself as JSON', async ({
+  context,
+  serviceWorker,
+  extensionId,
+}) => {
+  const page = await context.newPage();
+  // Short enough that the password field starts below the fold.
+  await page.setViewportSize({ width: 800, height: 200 });
+  const url = `${APP_ORIGIN}/en-signup.html`;
+  await page.goto(url);
+  const tabId = await tabIdOf(serviceWorker, url);
+  const report = await fillVia(serviceWorker, tabId);
+
+  const popup = await context.newPage();
+  await openPopup(popup, extensionId, tabId);
+  await expect(popup.getByTestId('report-age')).toHaveText('just now');
+  await expect(popup.getByTestId('report-locale')).toHaveText('EN');
+
+  const password = page.locator('[name="pw"]');
+  await expect(password).not.toBeInViewport();
+  await popup.getByTestId('report-field').filter({ hasText: 'Password' }).first().click();
+  await expect(password).toBeInViewport();
+  await expect(password).toBeFocused();
+
+  // Reading the clipboard back needs a permission extension pages cannot be granted
+  // here, so record what the popup writes instead.
+  await popup.evaluate(() => {
+    navigator.clipboard.writeText = (text: string): Promise<void> => {
+      document.body.dataset.copied = text;
+      return Promise.resolve();
+    };
+  });
+  await popup.getByTestId('copy-report').click();
+  await expect(popup.getByTestId('report-notice')).toHaveText('Report copied as JSON.');
+  const copied: unknown = JSON.parse(
+    (await popup.locator('body').getAttribute('data-copied')) ?? 'null',
+  );
+  expect(copied).toEqual(report);
 });
 
 test('"Fill page" fills an EN signup form with one consistent identity', async ({
@@ -205,7 +245,10 @@ test('"Fill page" upgrades a JA signup form to JA and fills one consistent ident
   );
   // The upgrade is per fill: nothing is saved for the site.
   await expect(popup.getByTestId('site-locale-default')).toHaveText('EN (default)');
-  await expect(popup.getByRole('button', { name: 'JA' })).toHaveAttribute('aria-pressed', 'false');
+  await expect(popup.getByRole('button', { name: 'JA', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  );
 });
 
 test('"Fill page" fills split fields and option tables on a JA form from one person', async ({
@@ -275,8 +318,11 @@ test('a locale set in the popup sticks to the site across fills and reloads', as
   await expect(popup.getByTestId('site-locale-default')).toHaveText('EN (default)');
   await expect(popup.getByTestId('site-locale-reset')).toHaveCount(0);
 
-  await popup.getByRole('button', { name: 'JA' }).click();
-  await expect(popup.getByRole('button', { name: 'JA' })).toHaveAttribute('aria-pressed', 'true');
+  await popup.getByRole('button', { name: 'JA', exact: true }).click();
+  await expect(popup.getByRole('button', { name: 'JA', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
   await expect(popup.getByTestId('site-locale-reset')).toBeVisible();
 
   // A plain EN form, no JA-only field: only the saved setting makes it JA.
@@ -287,7 +333,10 @@ test('a locale set in the popup sticks to the site across fills and reloads', as
 
   // The setting survives the popup closing; reset returns the site to the default.
   await openPopup(popup, extensionId, tabId);
-  await expect(popup.getByRole('button', { name: 'JA' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(popup.getByRole('button', { name: 'JA', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
   await popup.getByTestId('site-locale-reset').click();
   await expect(popup.getByTestId('site-locale-default')).toHaveText('EN (default)');
   expect((await fillVia(serviceWorker, tabId)).locale).toEqual({ locale: 'en' });
@@ -309,11 +358,17 @@ test('"Fill page as" saves the locale for the site, then fills with it', async (
 
   const popup = await context.newPage();
   await openPopup(popup, extensionId, tabId);
-  await expect(popup.getByRole('button', { name: 'JA' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(popup.getByRole('button', { name: 'JA', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
 
   expect((await fillVia(serviceWorker, tabId, { fillAs: 'en' })).locale).toEqual({ locale: 'en' });
   // The open popup follows a setting saved by a fill.
-  await expect(popup.getByRole('button', { name: 'EN' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(popup.getByRole('button', { name: 'EN', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
 });
 
 test('the stored "Safe phone numbers" setting reaches the fill', async ({

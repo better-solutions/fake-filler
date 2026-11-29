@@ -60,3 +60,25 @@ export const FillReportSchema = v.object({
   fields: v.array(FieldResultSchema),
 });
 export type FillReport = v.InferOutput<typeof FillReportSchema>;
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+
+/** How long ago a fill ran, for the report header: `just now`, `5 min ago`, `2 h ago`, `3 d ago`. */
+export function describeAge(filledAt: number, now: number): string {
+  const elapsed = now - filledAt;
+  if (elapsed < MINUTE) return 'just now';
+  if (elapsed < HOUR) return `${String(Math.floor(elapsed / MINUTE))} min ago`;
+  if (elapsed < DAY) return `${String(Math.floor(elapsed / HOUR))} h ago`;
+  return `${String(Math.floor(elapsed / DAY))} d ago`;
+}
+
+/** A row's outcome label: `filled`, or `skipped: disabled` / `failed: …` with the reason. */
+export function describeOutcome({
+  outcome,
+  reason,
+}: Pick<FieldResult, 'outcome' | 'reason'>): string {
+  const withReason = outcome === 'skipped' || outcome === 'failed';
+  return withReason && reason !== undefined ? `${outcome}: ${reason}` : outcome;
+}
