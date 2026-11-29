@@ -1,4 +1,5 @@
 import * as v from 'valibot';
+import { FillScopeSchema } from './actions';
 import { TypedFieldSchema } from './field-type';
 import { parseWith } from './parse';
 import { PersonRecordSchema } from './record';
@@ -9,7 +10,11 @@ import { FieldResultSchema } from './report';
  * SW can resolve the fill's locale (a JA-only field anywhere forces JA)
  * before it builds the person record.
  */
-export const ClassifyFrameRequestSchema = v.object({ type: v.literal('classify-frame') });
+export const ClassifyFrameRequestSchema = v.object({
+  type: v.literal('classify-frame'),
+  /** Only the fields this scope would fill count; the whole page when unset. */
+  scope: v.optional(FillScopeSchema),
+});
 export type ClassifyFrameRequest = v.InferOutput<typeof ClassifyFrameRequestSchema>;
 
 /** Content → SW: the type (and split part) of each field in one frame, skipped fields left out. */
@@ -28,6 +33,8 @@ export const FillFrameRequestSchema = v.object({
   type: v.literal('fill-frame'),
   record: PersonRecordSchema,
   options: v.optional(FormatOptionsSchema),
+  /** The whole page when unset; form and field fills resolve around the focused element. */
+  scope: v.optional(FillScopeSchema),
 });
 export type FillFrameRequest = v.InferOutput<typeof FillFrameRequestSchema>;
 
@@ -35,6 +42,8 @@ export type FillFrameRequest = v.InferOutput<typeof FillFrameRequestSchema>;
 export const FillFrameResultSchema = v.object({
   url: v.string(),
   fields: v.array(FieldResultSchema),
+  /** What the scope fell back to, e.g. no form around the focus, or no field under the cursor. */
+  note: v.optional(v.string()),
 });
 export type FillFrameResult = v.InferOutput<typeof FillFrameResultSchema>;
 

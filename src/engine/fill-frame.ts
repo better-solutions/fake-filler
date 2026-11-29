@@ -2,7 +2,7 @@ import type { FieldType, TypedField } from '../shared/field-type';
 import type { Locale } from '../shared/locale';
 import type { PersonRecord } from '../shared/record';
 import type { FieldResult } from '../shared/report';
-import { detectFields, driverOf, type Field, type Target } from './detect';
+import { detectFields, driverOf, type Field, type FieldRoot, type Target } from './detect';
 import { escape, isInput, isSelect, isTextArea } from './dom';
 import { fillCheckbox, fillRadioGroup, fillSelect, fillText } from './native';
 import {
@@ -30,7 +30,14 @@ export interface FillOptions {
   pick?: Pick;
   /** User settings that change how values render. */
   format?: FormatOptions | undefined;
+  /** Which detected fields this fill touches; every field when unset. */
+  inScope?: InScope | undefined;
 }
+
+/** Whether one detected field belongs to the fill's scope. */
+export type InScope = (field: Field) => boolean;
+
+const EVERY_FIELD: InScope = () => true;
 
 /** What an unclassified text field gets, per locale; typed inputs get a value their type accepts. */
 export const GENERIC_TEXT = { en: 'Lorem ipsum', ja: 'テスト' } as const satisfies Record<
@@ -43,9 +50,9 @@ export const GENERIC_TEXT = { en: 'Lorem ipsum', ja: 'テスト' } as const sati
  * touch (skipped fields left out), in document order. The SW resolves the
  * fill's locale from these before it builds the person record.
  */
-export function classifyFrame(doc: Document): TypedField[] {
+export function classifyFrame(doc: FieldRoot, inScope: InScope = EVERY_FIELD): TypedField[] {
   return detectFields(doc)
-    .filter((field) => field.skip === undefined)
+    .filter((field) => field.skip === undefined && inScope(field))
     .map(({ classification: { fieldType, part } }) =>
       part === undefined ? { fieldType } : { fieldType, part },
     );
@@ -56,8 +63,8 @@ export function classifyFrame(doc: Document): TypedField[] {
  * time in document order, and report what happened to each. Never submits.
  */
 export function fillFrame(
-  doc: Document,
-  { record, pick, format }: FillOptions,
+  doc: FieldRoot,
+  { record, pick, format, inScope }: FillOptions,
 ): Promise<FieldResult[]> {
   let siblings: SiblingTypes | undefined;
   // What the first password / email field got, so its confirm field gets the same.
@@ -84,6 +91,7 @@ export function fillFrame(
     },
     pick,
     GENERIC_TEXT[record.locale],
+    inScope,
   );
 }
 
@@ -153,14 +161,16 @@ export type WantOf = (field: Field, fields: readonly Field[]) => string | Asked 
 
 /** Fill every detected field with what `wantOf` asks for. */
 export async function fillFields(
-  doc: Document,
+  doc: FieldRoot,
   wantOf: WantOf,
   pick: Pick = randomPick,
   genericText: string = GENERIC_TEXT.en,
+  inScope: InScope = EVERY_FIELD,
 ): Promise<FieldResult[]> {
   const results: FieldResult[] = [];
+  // Every field stays visible to `wantOf`, so siblings outside the scope still shape values.
   const fields = detectFields(doc);
-  for (const field of fields) {
+  for (const field of fields.filter(inScope)) {
     results.push(await fillField(field, (f) => wantOf(f, fields), pick, genericText));
   }
   return results;

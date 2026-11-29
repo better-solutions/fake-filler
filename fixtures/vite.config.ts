@@ -40,6 +40,7 @@ export default defineConfig({
         'en-signup': `${root}en-signup.html`,
         'ja-signup': `${root}ja-signup.html`,
         'ja-split': `${root}ja-split.html`,
+        scopes: `${root}scopes.html`,
         'react-form': `${root}react-form.html`,
         'vue-form': `${root}vue-form.html`,
         'angular-form': `${root}angular-form.html`,

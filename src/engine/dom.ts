@@ -171,6 +171,27 @@ export function pressKey(el: Element, keyName: string): void {
 }
 
 /**
+ * Press Enter on a date-text widget that only commits typed text on it,
+ * with form submission suppressed for the duration: a `submit` from that
+ * press is cancelled at the window, so the form never submits and handlers
+ * on the form and below never see it. Never use it on a
+ * plain field — the engine never submits.
+ */
+export function commitWithEnter(el: HTMLElement): void {
+  const view = viewOf(el);
+  const suppress = (event: Event): void => {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  };
+  view?.addEventListener('submit', suppress, true);
+  try {
+    pressKey(el, 'Enter');
+  } finally {
+    view?.removeEventListener('submit', suppress, true);
+  }
+}
+
+/**
  * The whole pointer sequence of a left click. Libraries open on different
  * events (MUI/antd/Vuetify on mousedown, Element Plus/mat-select on click), so
  * every one of them is sent.

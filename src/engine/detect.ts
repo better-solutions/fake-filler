@@ -19,6 +19,9 @@ import {
   type WidgetAdapter,
 } from './widgets/adapters';
 
+/** Where fields are looked for: a frame's document, or one shadow root in it. */
+export type FieldRoot = Document | ShadowRoot;
+
 /** What the engine will drive a detected field with. */
 export type Target =
   | { kind: 'text'; el: HTMLInputElement | HTMLTextAreaElement }
@@ -72,7 +75,7 @@ interface Candidate {
  * native inputs inside it are not filled on their own. Radios become one
  * field per group; anything inside an open popup is ignored.
  */
-export function detectFields(doc: Document): Field[] {
+export function detectFields(doc: FieldRoot): Field[] {
   const owned: HTMLElement[] = [];
   const candidates: Candidate[] = [];
   const free = (el: HTMLElement): boolean =>

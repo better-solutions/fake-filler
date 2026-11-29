@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Fill scopes</title>
+  </head>
+  <body>
+    <h1>Fill scopes</h1>
+    <form id="account">
+      <p>
+        <label>Email <input id="email" name="email" type="email" /></label>
+      </p>
+      <p>
+        <label>Company <input id="company" name="company" /></label>
+      </p>
+    </form>
+    <form id="shipping">
+      <p>
+        <label>First name <input id="firstName" name="firstName" /></label>
+      </p>
+      <p>
+        <label>Last name <input id="lastName" name="lastName" /></label>
+      </p>
+    </form>
+    <p>
+      <label>Phone <input id="loose" name="loose" type="tel" /></label>
+    </p>
+    <!-- A field inside an open shadow root, for "Fill this field" across shadow boundaries. -->
+    <scope-card id="card"></scope-card>
+    <script type="module" src="./scopes.ts"></script>
+  </body>
+</html>

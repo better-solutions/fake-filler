@@ -1,5 +1,6 @@
 import * as v from 'valibot';
 import { DecidedBySchema, FieldPartSchema, FieldTypeSchema } from './field-type';
+import { FillScopeSchema } from './actions';
 import { LocaleDecisionSchema } from './locale';
 import { SeedSchema } from './record';
 
@@ -57,6 +58,10 @@ export const FillReportSchema = v.object({
   seed: SeedSchema,
   /** The fill's locale, and the field that upgraded it to JA if one did. */
   locale: LocaleDecisionSchema,
+  /** What the fill touched; a page fill when unset. */
+  scope: v.optional(FillScopeSchema),
+  /** What the scope fell back to, e.g. no form around the focus. */
+  note: v.optional(v.string()),
   fields: v.array(FieldResultSchema),
 });
 export type FillReport = v.InferOutput<typeof FillReportSchema>;

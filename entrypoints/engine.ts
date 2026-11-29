@@ -1,16 +1,39 @@
 import { browser } from 'wxt/browser';
 import { defineUnlistedScript } from 'wxt/utils/define-unlisted-script';
+import { detectFields } from '../src/engine/detect';
 import { classifyFrame, fillFrame } from '../src/engine/fill-frame';
+import { showOutlines } from '../src/engine/overlay';
 import { revealField } from '../src/engine/reveal';
+import { resolveScope } from '../src/engine/scope';
 import {
   parseEngineRequest,
   type ClassifyFrameResult,
+  type FillFrameRequest,
   type FillFrameResult,
   type RevealFieldResult,
 } from '../src/shared/messages';
 
 /** Set on the frame's isolated world so re-injection on the next fill adds no second listener. */
 const LOADED_FLAG = Symbol.for('fake-filler.engine');
+
+/** Fill the request's scope, then outline every field it touched by outcome. */
+async function fill(request: FillFrameRequest): Promise<FillFrameResult> {
+  const { root, inScope, note } = resolveScope(document, request.scope ?? 'page');
+  const fields = await fillFrame(root, {
+    record: request.record,
+    format: request.options,
+    inScope,
+  });
+  const byKey = new Map(detectFields(root).map((field) => [field.key, field.el]));
+  showOutlines(
+    document,
+    fields.flatMap(({ key, outcome }) => {
+      const el = byKey.get(key);
+      return el === undefined ? [] : [{ el, outcome }];
+    }),
+  );
+  return { url: location.href, fields, ...(note === undefined ? {} : { note }) };
+}
 
 export default defineUnlistedScript(() => {
   if (Reflect.get(globalThis, LOADED_FLAG) === true) return;
@@ -20,7 +43,8 @@ export default defineUnlistedScript(() => {
     const request = parseEngineRequest(message);
     if (request === undefined) return false;
     if (request.type === 'classify-frame') {
-      const result: ClassifyFrameResult = { fields: classifyFrame(document) };
+      const { root, inScope } = resolveScope(document, request.scope ?? 'page');
+      const result: ClassifyFrameResult = { fields: classifyFrame(root, inScope) };
       sendResponse(result);
       return false;
     }
@@ -29,9 +53,8 @@ export default defineUnlistedScript(() => {
       sendResponse(result);
       return false;
     }
-    fillFrame(document, { record: request.record, format: request.options }).then(
-      (fields) => {
-        const result: FillFrameResult = { url: location.href, fields };
+    fill(request).then(
+      (result) => {
         sendResponse(result);
       },
       // A null reply fails validation in the SW, which reports the error.

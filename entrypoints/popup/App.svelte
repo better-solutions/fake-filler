@@ -1,6 +1,7 @@
 <script lang="ts">
   import { browser } from 'wxt/browser';
   import { requestReveal } from '../../src/background/reveal';
+  import { isRestrictedUrl } from '../../src/shared/actions';
   import { describePart } from '../../src/shared/field-type';
   import { describeLocale, type Locale } from '../../src/shared/locale';
   import { tabIdFromSearch } from '../../src/shared/popup-tab';
@@ -42,6 +43,8 @@
     | { kind: 'error'; message: string };
 
   let view = $state<View>({ kind: 'loading' });
+  /** The tab shows a page Chrome never lets an extension fill. */
+  let restricted = $state(false);
   let tabId = $state<number | undefined>();
   /** Ticks so "N min ago" stays current while the popup is open. */
   let now = $state(Date.now());
@@ -168,8 +171,10 @@
           ),
           loadConfig(browser.storage.local, warnSettings),
         ]);
+        // A closed tab has no URL; only an open one can be restricted.
+        restricted = url !== undefined && isRestrictedUrl(url);
         const origin = originOf(url);
-        if (origin !== undefined) showSite(origin, config);
+        if (origin !== undefined && !restricted) showSite(origin, config);
         showSession(stored[key]);
       })
       .catch((error: unknown) => {
@@ -193,6 +198,13 @@
 
 <main class="w-80 bg-white p-4 text-sm text-slate-900">
   <h1 class="mb-2 text-base font-semibold">Fake Filler</h1>
+
+  {#if restricted}
+    <p class="mb-3 rounded bg-slate-100 p-2 text-xs text-slate-600" data-testid="restricted">
+      This page can’t be filled: Chrome doesn’t let extensions change browser pages, the Web Store
+      or the PDF viewer.
+    </p>
+  {/if}
 
   {#if site}
     <div class="mb-3 flex items-center gap-2 text-xs" data-testid="site-locale">
@@ -276,7 +288,13 @@
       </p>
       <p class="mb-2 text-xs text-slate-500">
         Locale <span data-testid="report-locale">{describeLocale(view.report.locale)}</span>
+        {#if view.report.scope !== undefined && view.report.scope !== 'page'}
+          · Scope <span data-testid="report-scope">{view.report.scope}</span>
+        {/if}
       </p>
+      {#if view.report.note}
+        <p class="mb-2 text-xs text-amber-700" data-testid="report-note">{view.report.note}</p>
+      {/if}
       {#if notice}
         <p
           class={['mb-2 text-xs', notice.error ? 'text-red-700' : 'text-emerald-700']}

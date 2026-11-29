@@ -12,12 +12,31 @@ export interface TestFillOptions {
   fillAs?: Locale;
 }
 
+/** The part of `contextMenus.OnClickData` the handler reads. */
+export interface TestMenuClick {
+  menuItemId: string;
+  frameId: number;
+}
+
 /**
  * Handlers the e2e suite drives through `serviceWorker.evaluate`, because
- * Playwright cannot press extension shortcuts. Only installed in `--mode e2e`.
+ * Playwright cannot press extension shortcuts or click context menus. Each
+ * goes through the same handler as the real event. Only installed in
+ * `--mode e2e`. `undefined` means the fill did not run (restricted page,
+ * unknown command or item).
  */
 export interface TestHook {
-  fillPage: (tabId: number, options: TestFillOptions) => Promise<FillReport>;
+  fillPage: (tabId: number, options: TestFillOptions) => Promise<FillReport | undefined>;
+  command: (
+    command: string,
+    tabId: number,
+    options: TestFillOptions,
+  ) => Promise<FillReport | undefined>;
+  menuClick: (
+    click: TestMenuClick,
+    tabId: number,
+    options: TestFillOptions,
+  ) => Promise<FillReport | undefined>;
 }
 
 declare global {

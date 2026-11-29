@@ -3,32 +3,20 @@ import type { Locale } from '../../src/shared/locale';
 import { passwordFrom } from '../../src/engine/format/value';
 import type { EnRecord, JaRecord, PersonRecord } from '../../src/shared/record';
 import type { FillReport } from '../../src/shared/report';
-import { parseTabSession } from '../../src/shared/session';
 import { APP_ORIGIN, expect, test } from './extension';
+import { PINNED, required, storedRecord, tabIdOf } from './helpers';
 import { normalizeReport } from './report';
-
-async function tabIdOf(serviceWorker: Worker, url: string): Promise<number> {
-  const tabId = await serviceWorker.evaluate(async (pageUrl) => {
-    const tabs = await chrome.tabs.query({ url: pageUrl });
-    return tabs[0]?.id;
-  }, url);
-  if (tabId === undefined) throw new Error(`No tab found for ${url}`);
-  return tabId;
-}
 
 async function readState(page: Page): Promise<unknown> {
   return JSON.parse((await page.locator('#state').textContent()) ?? 'null');
 }
-
-/** Every e2e fill pins the record: the same seed and "today" give the same person. */
-const PINNED = { seed: 20261128, now: Date.UTC(2026, 10, 28) };
 
 async function fillVia(
   serviceWorker: Worker,
   tabId: number,
   extra: { fillAs?: Locale } = {},
 ): Promise<FillReport> {
-  return serviceWorker.evaluate(
+  const report = await serviceWorker.evaluate(
     async ([id, options]) => {
       const hook = globalThis.__fakeFillerTest;
       if (hook === undefined) throw new Error('Test hook missing: build with --mode e2e');
@@ -36,20 +24,11 @@ async function fillVia(
     },
     [tabId, { ...PINNED, ...extra }] as const,
   );
+  return required(report, 'a fill report');
 }
 
 async function openPopup(page: Page, extensionId: string, tabId: number): Promise<void> {
   await page.goto(`chrome-extension://${extensionId}/popup.html?tabId=${String(tabId)}`);
-}
-
-async function storedRecord(serviceWorker: Worker, tabId: number): Promise<PersonRecord> {
-  const stored = await serviceWorker.evaluate(async (id) => {
-    const key = `tab:${String(id)}`;
-    return (await chrome.storage.session.get(key))[key];
-  }, tabId);
-  const session = parseTabSession(stored);
-  if (session === undefined) throw new Error(`No session stored for tab ${String(tabId)}`);
-  return session.record;
 }
 
 function asEn(record: PersonRecord): EnRecord {

@@ -3,10 +3,10 @@ import { browser } from 'wxt/browser';
 export const TOP_FRAME_ID = 0;
 const ENGINE_FILE = '/engine.js';
 
-/** Inject the engine into the top frame; it ignores a second injection. */
-export async function injectEngine(tabId: number): Promise<void> {
+/** Inject the engine into one frame (the top frame by default); it ignores a second injection. */
+export async function injectEngine(tabId: number, frameId: number = TOP_FRAME_ID): Promise<void> {
   await browser.scripting.executeScript({
-    target: { tabId, frameIds: [TOP_FRAME_ID] },
+    target: { tabId, frameIds: [frameId] },
     files: [ENGINE_FILE],
   });
 }
