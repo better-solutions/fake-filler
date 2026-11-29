@@ -3,12 +3,13 @@ import { defineBackground } from 'wxt/utils/define-background';
 import { clearBadge } from '../src/background/badge';
 import { TOP_FRAME_ID } from '../src/background/engine';
 import { createMenus, onCommand, onMenuClick } from '../src/background/entry-points';
-import { forgetTab } from '../src/background/fill';
+import { forgetTab, runFill } from '../src/background/fill';
 import { flatpickrSetDate } from '../src/background/main-world';
 import type { FillPins } from '../src/background/fill';
 import { installTestHook, type TestFillOptions } from '../src/background/test-hook';
 import { COMMANDS } from '../src/shared/actions';
 import {
+  parseFillFromSeedRequest,
   parseFlatpickrSetDateRequest,
   parseRefillRequest,
   type FlatpickrSetDateResult,
@@ -22,6 +23,22 @@ function logFailure(error: unknown): void {
 
 function pinsOf({ seed, now, safePhones }: TestFillOptions): FillPins {
   return { seed, clock: () => new Date(now), safePhones };
+}
+
+/** Settle a popup or options page request with whether its fill ran. */
+function replyWhenSettled(
+  fill: Promise<unknown>,
+  sendResponse: (reply: RefillResult) => void,
+): void {
+  fill.then(
+    () => {
+      sendResponse({ ok: true });
+    },
+    (error: unknown) => {
+      logFailure(error);
+      sendResponse({ ok: false, error: error instanceof Error ? error.message : String(error) });
+    },
+  );
 }
 
 export default defineBackground(() => {
@@ -54,26 +71,31 @@ export default defineBackground(() => {
     const request = parseRefillRequest(message);
     if (request === undefined) return false;
     const key = tabSessionKey(request.tabId);
-    browser.storage.session
-      .get(key)
-      .then((stored) => {
-        // Re-fill promises the same person; never quietly make a new one.
-        if (parseTabSession(stored[key]) === undefined) {
-          throw new Error('No person to re-fill with: fill the page first');
-        }
-        return onCommand(COMMANDS.fillPageSamePerson, request.tabId);
-      })
-      .then(
-        () => {
-          const reply: RefillResult = { ok: true };
-          sendResponse(reply);
-        },
-        (error: unknown) => {
-          logFailure(error);
-          const reply: RefillResult = { ok: false, error: String(error) };
-          sendResponse(reply);
-        },
-      );
+    const fill = browser.storage.session.get(key).then((stored) => {
+      // Re-fill promises the same person; never quietly make a new one.
+      if (parseTabSession(stored[key]) === undefined) {
+        throw new Error('No person to re-fill with: fill the page first');
+      }
+      return onCommand(COMMANDS.fillPageSamePerson, request.tabId);
+    });
+    replyWhenSettled(fill, sendResponse);
+    // Keep the channel open until the fill finishes.
+    return true;
+  });
+
+  // "Re-fill from seed" on the options page's Tools page: a new page fill whose person is
+  // rebuilt from the seed, under the user's current rules and overrides.
+  browser.runtime.onMessage.addListener((message: unknown, _sender, sendResponse) => {
+    const request = parseFillFromSeedRequest(message);
+    if (request === undefined) return false;
+    const fill = runFill(
+      request.tabId,
+      { scope: 'page' },
+      { seed: request.seed, locale: request.locale },
+    ).then((report) => {
+      if (report === undefined) throw new Error('This tab shows a page no extension may fill');
+    });
+    replyWhenSettled(fill, sendResponse);
     // Keep the channel open until the fill finishes.
     return true;
   });

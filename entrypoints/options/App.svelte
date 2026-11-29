@@ -35,6 +35,7 @@
   import SettingsPage from './SettingsPage.svelte';
   import SourceBadge from './SourceBadge.svelte';
   import TeamPage from './TeamPage.svelte';
+  import ToolsPage from './ToolsPage.svelte';
   import OverrideEditor from './OverrideEditor.svelte';
   import PasteRule from './PasteRule.svelte';
   import RuleEditor from './RuleEditor.svelte';
@@ -556,7 +557,7 @@
       {:else if page === 'origins'}
         <GrantedOrigins origins={revocable} onrevoke={revoke} error={revokeError} />
       {:else}
-        <p class="text-sm text-stone-500">Coming in a later release.</p>
+        <ToolsPage />
       {/if}
     </main>
   {:else}

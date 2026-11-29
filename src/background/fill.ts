@@ -39,9 +39,12 @@ import {
 /**
  * What a caller may pin besides the action: the seed and clock of a new
  * person record, and the "Safe phone numbers" setting (the e2e hook pins them).
+ * `locale` asks for a locale for this fill only, without saving it for the site
+ * (re-fill from seed); a JA-only field still forces JA.
  */
 export type FillPins = Omit<GenerateOptions, 'locale'> & {
   safePhones?: boolean | undefined;
+  locale?: Locale | undefined;
 };
 
 /**
@@ -59,7 +62,7 @@ export async function runFill(
   action: FillAction,
   pins: FillPins = {},
 ): Promise<FillReport | undefined> {
-  const { safePhones: pinnedSafePhones, ...generateOptions } = pins;
+  const { safePhones: pinnedSafePhones, locale: pinnedLocale, ...generateOptions } = pins;
   const { scope, fillAs } = action;
   const frameId = action.frameId ?? TOP_FRAME_ID;
   const { url } = await browser.tabs.get(tabId);
@@ -85,7 +88,7 @@ export async function runFill(
     const layer = config.team === null ? undefined : layerOfRule(config, ref.id);
     return layer === undefined ? ref : { ...ref, layer };
   };
-  const requested = fillAs ?? requestedLocale(settings, origin);
+  const requested = fillAs ?? pinnedLocale ?? requestedLocale(settings, origin);
   const safePhones = pinnedSafePhones ?? settings.safePhones;
 
   // A page fill reaches every frame it may; form and field fills stay in the clicked frame.

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   parseClassifyFrameResult,
   parseEngineRequest,
+  parseFillFromSeedRequest,
   parseFillFrameRequest,
   parseFillFrameResult,
   parseFlatpickrSetDateRequest,
@@ -148,5 +149,20 @@ describe('flatpickr-set-date', () => {
     expect(parseFlatpickrSetDateRequest({ ...request, iso: '04/05/1990' })).toBeUndefined();
     expect(parseFlatpickrSetDateResult({ outcome: 'set' })).toEqual({ outcome: 'set' });
     expect(parseFlatpickrSetDateResult(null)).toBeUndefined();
+  });
+});
+
+describe('fill-from-seed request', () => {
+  it('reads a tab, seed and locale', () => {
+    const request = { type: 'fill-from-seed', tabId: 3, seed: 42, locale: 'ja' };
+    expect(parseFillFromSeedRequest(request)).toEqual(request);
+  });
+
+  it.each([
+    [{ type: 'fill-from-seed', tabId: 3, seed: -1, locale: 'ja' }],
+    [{ type: 'fill-from-seed', tabId: 3, seed: 42, locale: 'fr' }],
+    [{ type: 'refill', tabId: 3 }],
+  ])('rejects %j', (request) => {
+    expect(parseFillFromSeedRequest(request)).toBeUndefined();
   });
 });

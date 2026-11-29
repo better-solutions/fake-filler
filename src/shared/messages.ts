@@ -1,8 +1,9 @@
 import * as v from 'valibot';
 import { FillScopeSchema } from './actions';
 import { TypedFieldSchema } from './field-type';
+import { LocaleSchema } from './locale';
 import { parseWith } from './parse';
-import { PersonRecordSchema } from './record';
+import { PersonRecordSchema, SeedSchema } from './record';
 import { FieldResultSchema } from './report';
 import { FieldRuleSchema } from './rules';
 
@@ -139,4 +140,21 @@ export function parseFlatpickrSetDateRequest(input: unknown): FlatpickrSetDateRe
 
 export function parseFlatpickrSetDateResult(input: unknown): FlatpickrSetDateResult | undefined {
   return parseWith(FlatpickrSetDateResultSchema, input);
+}
+
+/**
+ * Options page → SW: fill a tab's page with the person a seed rebuilds, in
+ * this locale, under the user's current rules and overrides ("Re-fill from
+ * seed" on the Tools page). The reply is a `RefillResult`.
+ */
+export const FillFromSeedRequestSchema = v.object({
+  type: v.literal('fill-from-seed'),
+  tabId: v.number(),
+  seed: SeedSchema,
+  locale: LocaleSchema,
+});
+export type FillFromSeedRequest = v.InferOutput<typeof FillFromSeedRequestSchema>;
+
+export function parseFillFromSeedRequest(input: unknown): FillFromSeedRequest | undefined {
+  return parseWith(FillFromSeedRequestSchema, input);
 }
