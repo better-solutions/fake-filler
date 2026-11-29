@@ -7,6 +7,8 @@ import { forgetTab } from '../src/background/fill';
 import type { FillPins } from '../src/background/fill';
 import { installTestHook, type TestFillOptions } from '../src/background/test-hook';
 import { COMMANDS } from '../src/shared/actions';
+import { parseRefillRequest, type RefillResult } from '../src/shared/messages';
+import { parseTabSession, tabSessionKey } from '../src/shared/session';
 
 function logFailure(error: unknown): void {
   console.error('[fake-filler] fill failed', error);
@@ -39,6 +41,35 @@ export default defineBackground(() => {
     clearBadge(tabId).catch(() => {
       // The tab may already be gone.
     });
+  });
+
+  // "Re-fill" in the popup, after a grant: the same person, now in every frame it may reach.
+  browser.runtime.onMessage.addListener((message: unknown, _sender, sendResponse) => {
+    const request = parseRefillRequest(message);
+    if (request === undefined) return false;
+    const key = tabSessionKey(request.tabId);
+    browser.storage.session
+      .get(key)
+      .then((stored) => {
+        // Re-fill promises the same person; never quietly make a new one.
+        if (parseTabSession(stored[key]) === undefined) {
+          throw new Error('No person to re-fill with: fill the page first');
+        }
+        return onCommand(COMMANDS.fillPageSamePerson, request.tabId);
+      })
+      .then(
+        () => {
+          const reply: RefillResult = { ok: true };
+          sendResponse(reply);
+        },
+        (error: unknown) => {
+          logFailure(error);
+          const reply: RefillResult = { ok: false, error: String(error) };
+          sendResponse(reply);
+        },
+      );
+    // Keep the channel open until the fill finishes.
+    return true;
   });
 
   browser.tabs.onRemoved.addListener((tabId) => {

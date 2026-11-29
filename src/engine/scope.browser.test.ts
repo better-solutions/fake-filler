@@ -69,7 +69,8 @@ describe('resolveScope', () => {
     const shadow = el(host, '#host', HTMLDivElement).attachShadow({ mode: 'open' });
     shadow.innerHTML = '<label>Email <input id="inner" type="email"></label>';
     shadow.querySelector('input')?.focus();
-    expect(await fillScoped('form')).toEqual({ keys: ['sibling'], note: undefined });
+    // The field in the host's shadow root belongs to the form around the host.
+    expect(await fillScoped('form')).toEqual({ keys: ['sibling', 'inner'], note: undefined });
     expect(el(host, '#outside', HTMLInputElement).value).toBe('');
   });
 

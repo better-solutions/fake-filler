@@ -4,12 +4,12 @@
 
 **Blocked by:** 03 — Native controls on React/Vue/Angular; 07 — Settings storage + locale selection; 08 — Popup fill report
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Recursive walker with the shadow-root getter injected (`el.shadowRoot` in browser mode, `chrome.dom.openOrClosedShadowRoot` in the extension); events `composed: true`.
-- [ ] Pipeline: inject `allFrames` → classify all frames → resolve locale (JA upgrade across frames) → one record → send to each `frameId` from the injection results → merge per-frame reports.
-- [ ] Unreachable frames = `webNavigation.getAllFrames` minus injected frameIds; listed in the report by origin.
-- [ ] "Grant access" requests `scheme://host/*` for all unreachable origins in one `permissions.request` from the popup click; then Re-fill reuses the tab's record.
-- [ ] Find the tab without `tab.url` (newest active tab or content-reported id).
-- [ ] E2E frame matrix: same-origin, cross-origin unpermitted (`other.localhost`), `about:blank`, `srcdoc`, sandboxed; closed shadow roots; grant → Re-fill same record.
-- [ ] `pnpm e2e:manual`: headed, waits for a human to press the shortcut on a no-host-permission build, then asserts activeTab-only reach of same-origin, `about:blank` and `srcdoc` frames.
+- [x] Recursive walker with the shadow-root getter injected (`el.shadowRoot` in browser mode, `chrome.dom.openOrClosedShadowRoot` in the extension); events `composed: true`.
+- [x] Pipeline: inject `allFrames` → classify all frames → resolve locale (JA upgrade across frames) → one record → send to each `frameId` from the injection results → merge per-frame reports.
+- [x] Unreachable frames = `webNavigation.getAllFrames` minus injected frameIds; listed in the report by origin.
+- [x] "Grant access" requests `scheme://host/*` for all unreachable origins in one `permissions.request` from the popup click; then Re-fill reuses the tab's record.
+- [x] Find the tab without `tab.url` (newest active tab or content-reported id).
+- [x] E2E frame matrix: same-origin, cross-origin unpermitted (`other.localhost`), `about:blank`, `srcdoc`, sandboxed; closed shadow roots; grant → Re-fill same record.
+- [x] `pnpm e2e:manual`: headed, waits for a human to press the shortcut on a no-host-permission build, then asserts activeTab-only reach of same-origin, `about:blank` and `srcdoc` frames.

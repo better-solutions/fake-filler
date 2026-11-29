@@ -4,7 +4,7 @@ import { APP_ORIGIN, expect, test } from './extension';
 import { badgeOf, clickMenu, PINNED, required, runCommand, storedRecord, tabIdOf } from './helpers';
 
 const URL_SCOPES = `${APP_ORIGIN}/scopes.html`;
-const PAGE_KEYS = ['email', 'company', 'firstName', 'lastName', 'loose'];
+const PAGE_KEYS = ['email', 'company', 'firstName', 'lastName', 'loose', 'shadowEmail'];
 const GREEN = [22, 163, 74, 255];
 const AMBER = [217, 119, 6, 255];
 
@@ -40,7 +40,7 @@ test.describe('commands', () => {
     const report = required(await runCommand(serviceWorker, COMMANDS.fillPage, tabId), 'a report');
     expect(report.scope).toBe('page');
     expect(report.fields.map((f) => f.key)).toEqual(PAGE_KEYS);
-    expect(await badgeOf(serviceWorker, tabId)).toEqual({ text: '5', color: GREEN });
+    expect(await badgeOf(serviceWorker, tabId)).toEqual({ text: '6', color: GREEN });
 
     // The outline overlay is drawn, in a closed shadow root.
     const overlay = page.locator('fake-filler-overlay');

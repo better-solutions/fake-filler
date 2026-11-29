@@ -2,6 +2,7 @@ import type { FillScope } from '../shared/actions';
 import { detectFields, type Field, type FieldRoot } from './detect';
 import { isElement, isInput, isSelect, isTextArea, rootNodeOf, viewOf } from './dom';
 import type { InScope } from './fill-frame';
+import { shadowRootOf } from './walk';
 
 export const NO_FORM_NOTE = 'no form around the focused field; filled the page';
 export const NO_FIELD_NOTE = 'no field under cursor';
@@ -15,12 +16,16 @@ export interface ResolvedScope {
 
 /**
  * The element that really has focus: `activeElement`, followed down through
- * every open shadow root. A right-click focuses the field under the cursor,
+ * every shadow root the frame's getter opens. A right-click focuses the field under the cursor,
  * so this is the context menu's target. `undefined` when only the body has it.
  */
 export function deepActiveElement(doc: Document): Element | undefined {
   let active: Element | null = doc.activeElement;
-  while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+  let shadow = active === null ? null : shadowRootOf(active);
+  while (shadow?.activeElement) {
+    active = shadow.activeElement;
+    shadow = shadowRootOf(active);
+  }
   return active === null || active === doc.body || active === doc.documentElement
     ? undefined
     : active;

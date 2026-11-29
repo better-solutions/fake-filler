@@ -5,12 +5,13 @@ import {
   isInput,
   isSelect,
   isTextArea,
+  isHTMLElement,
   isVisible,
-  queryAllHTML,
   rootNodeOf,
   textOf,
 } from './dom';
 import { withSplitGroups } from './split';
+import { deepElements } from './walk';
 import {
   ADAPTERS,
   formItemLabel,
@@ -76,6 +77,10 @@ interface Candidate {
  * field per group; anything inside an open popup is ignored.
  */
 export function detectFields(doc: FieldRoot): Field[] {
+  // One walk into every shadow root the frame's getter can open; its order is the page order.
+  const all = deepElements(doc).filter(isHTMLElement);
+  const order = new Map<Element, number>(all.map((el, index) => [el, index]));
+  const select = (selector: string): HTMLElement[] => all.filter((el) => el.matches(selector));
   const owned: HTMLElement[] = [];
   const candidates: Candidate[] = [];
   const free = (el: HTMLElement): boolean =>
@@ -92,7 +97,7 @@ export function detectFields(doc: FieldRoot): Field[] {
   };
 
   for (const spec of UNSUPPORTED) {
-    for (const root of queryAllHTML(doc, spec.rootSelector).filter(free)) {
+    for (const root of select(spec.rootSelector).filter(free)) {
       claim(
         root,
         { kind: 'unsupported', widget: spec.name },
@@ -103,7 +108,7 @@ export function detectFields(doc: FieldRoot): Field[] {
     }
   }
   for (const adapter of ADAPTERS) {
-    for (const root of queryAllHTML(doc, adapter.rootSelector).filter(free)) {
+    for (const root of select(adapter.rootSelector).filter(free)) {
       const box = adapter.combobox(root);
       const label = adapter.labelOf(root) || (box === null ? '' : labelOf(box));
       const disabled = adapter.isDisabled(root) || (box !== null && isDisabled(box));
@@ -120,7 +125,7 @@ export function detectFields(doc: FieldRoot): Field[] {
       );
     }
   }
-  for (const box of queryAllHTML(doc, '[role=combobox]').filter(free)) {
+  for (const box of select('[role=combobox]').filter(free)) {
     // A native <select> may carry role=combobox; it is filled natively.
     if (isSelect(box)) continue;
     claim(
@@ -133,7 +138,7 @@ export function detectFields(doc: FieldRoot): Field[] {
   }
 
   const seenRadios = new Set<HTMLInputElement>();
-  for (const el of queryAllHTML(doc, 'input, textarea, select').filter(free)) {
+  for (const el of select('input, textarea, select').filter(free)) {
     const target = targetOf(el, seenRadios);
     if (target === undefined) continue;
     const label = target.kind === 'radio' ? groupLabel(target.group) : labelOf(el);
@@ -146,9 +151,7 @@ export function detectFields(doc: FieldRoot): Field[] {
     });
   }
 
-  candidates.sort((a, b) =>
-    a.el.compareDocumentPosition(b.el) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1,
-  );
+  candidates.sort((a, b) => (order.get(a.el) ?? 0) - (order.get(b.el) ?? 0));
   const keys = new KeyAllocator();
   const fields = candidates.map(({ el, target, label, classification, skip }, index) => {
     const field: Field = {

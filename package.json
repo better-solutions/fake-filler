@@ -21,6 +21,7 @@
     "test:node": "COVERAGE_SCOPE=node vitest run --project node --coverage",
     "test:browser": "COVERAGE_SCOPE=browser vitest run --project browser --coverage",
     "e2e": "playwright test",
+    "e2e:manual": "wxt build --mode manual && playwright test --config playwright.manual.config.ts",
     "check": "pnpm typecheck && pnpm lint && pnpm test:node && pnpm test:browser && pnpm build:e2e && pnpm e2e"
   },
   "devDependencies": {

@@ -1,16 +1,19 @@
 import { browser } from 'wxt/browser';
 import { generate, type GenerateOptions } from '../generate';
-import { isRestrictedUrl, reusesRecord, type FillAction } from '../shared/actions';
+import { isRestrictedUrl, reusesRecord, type FillAction, type FillScope } from '../shared/actions';
 import { resolveLocale, type Locale, type LocaleDecision } from '../shared/locale';
 import type { PersonRecord } from '../shared/record';
+import { mergeFrameFields, unreachableOrigins } from '../shared/frames';
 import {
   parseClassifyFrameResult,
   parseFillFrameResult,
   type ClassifyFrameRequest,
+  type ClassifyFrameResult,
   type FillFrameRequest,
+  type FillFrameResult,
 } from '../shared/messages';
 import type { FillReport } from '../shared/report';
-import { injectEngine, malformed, TOP_FRAME_ID } from './engine';
+import { injectEngine, injectEngineAllFrames, malformed, TOP_FRAME_ID } from './engine';
 import { parseTabSession, tabSessionKey, type TabSession } from '../shared/session';
 import { showFillBadge, showRestrictedBadge } from './badge';
 import {
@@ -32,9 +35,12 @@ export type FillPins = Omit<GenerateOptions, 'locale'> & {
 };
 
 /**
- * One fill, in pipeline order: classify the scope's fields → resolve the
- * locale (a JA-only field forces JA) → build one person record, or reuse
- * the tab's for a field or same-person fill → fill from it. Stores the
+ * One fill, in pipeline order: inject the engine (into every reachable
+ * frame for a page fill) → classify the scope's fields in each frame →
+ * resolve the locale (a JA-only field in any frame forces JA) → build one
+ * person record, or reuse the tab's for a field or same-person fill → fill
+ * every frame from it → merge the frames' reports, listing the origins of
+ * frames it could not reach. Stores the
  * record and report for the popup and shows the result on the badge.
  * `undefined` when the tab shows a page no extension may fill.
  */
@@ -58,19 +64,23 @@ export async function runFill(
   const requested = fillAs ?? requestedLocale(settings, origin);
   const safePhones = pinnedSafePhones ?? settings.safePhones;
 
-  // Page fills reach the top frame only until frames land (ticket 10).
-  await injectEngine(tabId, frameId);
+  // A page fill reaches every frame it may; form and field fills stay in the clicked frame.
+  const everyFrame = scope === 'page';
+  const injected = everyFrame
+    ? await injectEngineAllFrames(tabId)
+    : await injectOne(tabId, frameId);
 
   const stored = reusesRecord(action) ? await loadSession(tabId) : undefined;
   let record: PersonRecord;
   let decision: LocaleDecision;
+  let frames: readonly number[] = injected;
   if (stored === undefined) {
-    const classifyRequest: ClassifyFrameRequest = { type: 'classify-frame', scope };
-    const classified = parseClassifyFrameResult(
-      await browser.tabs.sendMessage(tabId, classifyRequest, { frameId }),
+    const classified = await classifyFrames(tabId, injected, scope);
+    frames = classified.map(({ frameId: id }) => id);
+    decision = resolveLocale(
+      requested,
+      classified.flatMap(({ fields }) => fields),
     );
-    if (classified === undefined) throw malformed(tabId);
-    decision = resolveLocale(requested, classified.fields);
     record = generate({ ...generateOptions, locale: decision.locale });
   } else {
     // The same person keeps their locale, whatever the site asks for now.
@@ -84,22 +94,78 @@ export async function runFill(
     scope,
     ...(safePhones === undefined ? {} : { options: { safePhones } }),
   };
-  const result = parseFillFrameResult(await browser.tabs.sendMessage(tabId, request, { frameId }));
-  if (result === undefined) throw malformed(tabId);
+  const filled = await fillFrames(tabId, frames, request);
+  const main = filled[0];
+  if (main === undefined) throw malformed(tabId);
+  const unreachable = everyFrame ? await unreachableOf(tabId, injected) : [];
 
   const report: FillReport = {
-    pageUrl: result.url,
+    pageUrl: main.url,
     filledAt: Date.now(),
     seed: record.seed,
     locale: decision,
     scope,
-    ...(result.note === undefined ? {} : { note: result.note }),
-    fields: result.fields,
+    ...(main.note === undefined ? {} : { note: main.note }),
+    fields: mergeFrameFields(filled),
+    ...(unreachable.length === 0 ? {} : { unreachable }),
   };
   const session: TabSession = { record, report };
   await browser.storage.session.set({ [tabSessionKey(tabId)]: session });
   await showFillBadge(tabId, report.fields);
   return report;
+}
+
+async function injectOne(tabId: number, frameId: number): Promise<number[]> {
+  await injectEngine(tabId, frameId);
+  return [frameId];
+}
+
+/**
+ * Ask each frame which fields the fill would touch. A child frame that no
+ * longer answers (it navigated or went away) is dropped from the fill; the
+ * first frame must answer.
+ */
+async function classifyFrames(
+  tabId: number,
+  frameIds: readonly number[],
+  scope: FillScope,
+): Promise<(ClassifyFrameResult & { frameId: number })[]> {
+  const request: ClassifyFrameRequest = { type: 'classify-frame', scope };
+  const replies = await Promise.all(
+    frameIds.map(async (frameId, index) => {
+      const ask = browser.tabs.sendMessage(tabId, request, { frameId });
+      const reply = parseClassifyFrameResult(index === 0 ? await ask : await ask.catch(noReply));
+      if (reply === undefined && index === 0) throw malformed(tabId);
+      return reply === undefined ? [] : [{ ...reply, frameId }];
+    }),
+  );
+  return replies.flat();
+}
+
+/** Fill frame by frame, so only one frame moves focus at a time; the first frame must answer. */
+async function fillFrames(
+  tabId: number,
+  frameIds: readonly number[],
+  request: FillFrameRequest,
+): Promise<(FillFrameResult & { frameId: number })[]> {
+  const results: (FillFrameResult & { frameId: number })[] = [];
+  for (const [index, frameId] of frameIds.entries()) {
+    const ask = browser.tabs.sendMessage(tabId, request, { frameId });
+    const result = parseFillFrameResult(index === 0 ? await ask : await ask.catch(noReply));
+    if (result === undefined && index === 0) throw malformed(tabId);
+    if (result !== undefined) results.push({ ...result, frameId });
+  }
+  return results;
+}
+
+function noReply(): undefined {
+  return undefined;
+}
+
+/** Origins of the tab's frames the engine was not injected into. */
+async function unreachableOf(tabId: number, injected: readonly number[]): Promise<string[]> {
+  const frames = (await browser.webNavigation.getAllFrames({ tabId })) ?? [];
+  return unreachableOrigins(frames, injected);
 }
 
 async function loadSession(tabId: number): Promise<TabSession | undefined> {

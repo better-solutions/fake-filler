@@ -3,7 +3,9 @@
   import { requestReveal } from '../../src/background/reveal';
   import { isRestrictedUrl } from '../../src/shared/actions';
   import { describePart } from '../../src/shared/field-type';
+  import { grantPatterns, TOP_FRAME_ID } from '../../src/shared/frames';
   import { describeLocale, type Locale } from '../../src/shared/locale';
+  import { parseRefillResult, type RefillRequest } from '../../src/shared/messages';
   import { tabIdFromSearch } from '../../src/shared/popup-tab';
   import {
     describeAge,
@@ -60,15 +62,79 @@
     };
   });
 
-  function reveal(key: string): void {
+  function reveal(key: string, frameId: number | undefined): void {
     if (tabId === undefined) return;
     notice = undefined;
-    requestReveal(tabId, key)
+    requestReveal(tabId, key, frameId)
       .then((found) => {
         if (!found) notice = { text: 'That field is no longer on the page.', error: true };
       })
       .catch((error: unknown) => {
         notice = { text: `Could not reach the page: ${String(error)}`, error: true };
+      });
+  }
+
+  /**
+   * Frames the last fill could not reach: `grant` until the user grants their
+   * origins, then `refill` to fill them with the same person.
+   */
+  let access = $state<'grant' | 'refill' | 'refilling'>('grant');
+
+  // A report with unreachable frames whose origins are already granted only needs a re-fill.
+  $effect(() => {
+    const origins = view.kind === 'report' ? view.report.unreachable : undefined;
+    if (origins === undefined || origins.length === 0) return;
+    let live = true;
+    browser.permissions
+      .contains({ origins: grantPatterns(origins) })
+      .then((granted) => {
+        if (live) access = granted ? 'refill' : 'grant';
+      })
+      .catch(() => {
+        // Unknown: offer the grant, which settles it.
+      });
+    return () => {
+      live = false;
+    };
+  });
+
+  /** Request from the click itself: `permissions.request` needs the user gesture. */
+  function grantAccess(origins: readonly string[]): void {
+    notice = undefined;
+    browser.permissions
+      .request({ origins: grantPatterns(origins) })
+      .then((granted) => {
+        if (granted) access = 'refill';
+        else notice = { text: 'Access was not granted.', error: true };
+      })
+      .catch((error: unknown) => {
+        notice = { text: `Could not ask for access: ${String(error)}`, error: true };
+      });
+  }
+
+  /** Fill the page again with the tab's person; the new report arrives through storage. */
+  function refill(): void {
+    if (tabId === undefined) return;
+    notice = undefined;
+    access = 'refilling';
+    const request: RefillRequest = { type: 'refill', tabId };
+    browser.runtime
+      .sendMessage(request)
+      .then((reply: unknown) => {
+        const result = parseRefillResult(reply);
+        if (result?.ok === true) {
+          // The new report re-checks whether its unreachable origins are granted.
+          access = 'grant';
+          return;
+        }
+        notice = { text: `Re-fill failed: ${result?.error ?? 'no reply'}`, error: true };
+      })
+      .catch((error: unknown) => {
+        notice = { text: `Re-fill failed: ${String(error)}`, error: true };
+      })
+      .finally(() => {
+        // A new report re-checks the grant; without one, offer Re-fill again.
+        if (access === 'refilling') access = 'refill';
       });
   }
 
@@ -295,6 +361,41 @@
       {#if view.report.note}
         <p class="mb-2 text-xs text-amber-700" data-testid="report-note">{view.report.note}</p>
       {/if}
+      {#if view.report.unreachable !== undefined && view.report.unreachable.length > 0}
+        {@const origins = view.report.unreachable}
+        <div class="mb-2 rounded bg-amber-50 p-2 text-xs text-amber-900" data-testid="unreachable">
+          <p class="mb-1">
+            {origins.length === 1 ? 'A frame' : 'Frames'} from these sites couldn’t be filled:
+          </p>
+          <ul class="mb-2 font-mono">
+            {#each origins as origin (origin)}
+              <li class="truncate" data-testid="unreachable-origin">{origin}</li>
+            {/each}
+          </ul>
+          {#if access === 'grant'}
+            <button
+              type="button"
+              class="rounded bg-amber-700 px-2 py-0.5 font-medium text-white hover:bg-amber-800"
+              data-testid="grant-access"
+              onclick={() => {
+                grantAccess(origins);
+              }}
+            >
+              Grant access
+            </button>
+          {:else}
+            <button
+              type="button"
+              class="rounded bg-slate-900 px-2 py-0.5 font-medium text-white hover:bg-slate-700 disabled:opacity-50"
+              data-testid="refill"
+              disabled={access === 'refilling'}
+              onclick={refill}
+            >
+              {access === 'refilling' ? 'Re-filling…' : 'Re-fill (same person)'}
+            </button>
+          {/if}
+        </div>
+      {/if}
       {#if notice}
         <p
           class={['mb-2 text-xs', notice.error ? 'text-red-700' : 'text-emerald-700']}
@@ -307,14 +408,14 @@
         <p class="text-slate-500">No fields found.</p>
       {:else}
         <ul class="divide-y divide-slate-200">
-          {#each view.report.fields as field (field.key)}
+          {#each view.report.fields as field (`${String(field.frameId ?? TOP_FRAME_ID)}:${field.key}`)}
             <li data-testid="report-field">
               <button
                 type="button"
                 class="flex w-full items-center justify-between gap-2 py-1 text-left hover:bg-slate-50"
                 title="Show on page"
                 onclick={() => {
-                  reveal(field.key);
+                  reveal(field.key, field.frameId);
                 }}
               >
                 <span class="min-w-0">

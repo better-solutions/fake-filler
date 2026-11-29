@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Frames and shadow roots</title>
+  </head>
+  <body>
+    <h1>Frames and shadow roots</h1>
+    <form id="top">
+      <p>
+        <label>First name <input id="firstName" name="firstName" /></label>
+      </p>
+      <!-- Open root: Last name. Closed root: Email (frames.ts attaches both). -->
+      <shadow-field
+        id="open-host"
+        data-mode="open"
+        data-label="Last name"
+        data-name="lastName"
+      ></shadow-field>
+      <shadow-field
+        id="closed-host"
+        data-mode="closed"
+        data-label="Email"
+        data-name="email"
+        data-type="email"
+      ></shadow-field>
+    </form>
+    <h2>Same origin</h2>
+    <iframe id="same" title="same origin" src="/frame-same.html"></iframe>
+    <h2>Cross origin (other.localhost: no host permission in the e2e build)</h2>
+    <iframe id="other" title="cross origin"></iframe>
+    <h2>about:blank (written by this page)</h2>
+    <iframe id="blank" title="about:blank"></iframe>
+    <h2>srcdoc</h2>
+    <iframe
+      id="srcdoc"
+      title="srcdoc"
+      srcdoc="<label>セイ（全角カナ） <input id='kana_sei' name='kana_sei'></label>"
+    ></iframe>
+    <h2>Sandboxed (opaque origin)</h2>
+    <iframe id="sandboxed" title="sandboxed" sandbox="" src="/frame-sandboxed.html"></iframe>
+    <script type="module" src="./frames.ts"></script>
+  </body>
+</html>

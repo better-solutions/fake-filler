@@ -85,3 +85,28 @@ export function parseFillFrameResult(input: unknown): FillFrameResult | undefine
 export function parseRevealFieldResult(input: unknown): RevealFieldResult | undefined {
   return parseWith(RevealFieldResultSchema, input);
 }
+
+/**
+ * Popup → SW: fill the tab's page again with its last person, after "Grant
+ * access" opened frames the last fill could not reach.
+ */
+export const RefillRequestSchema = v.object({
+  type: v.literal('refill'),
+  tabId: v.number(),
+});
+export type RefillRequest = v.InferOutput<typeof RefillRequestSchema>;
+
+/** SW → popup: whether the re-fill ran; the report itself arrives through `storage.session`. */
+export const RefillResultSchema = v.object({
+  ok: v.boolean(),
+  error: v.optional(v.string()),
+});
+export type RefillResult = v.InferOutput<typeof RefillResultSchema>;
+
+export function parseRefillRequest(input: unknown): RefillRequest | undefined {
+  return parseWith(RefillRequestSchema, input);
+}
+
+export function parseRefillResult(input: unknown): RefillResult | undefined {
+  return parseWith(RefillResultSchema, input);
+}

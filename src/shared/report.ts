@@ -47,6 +47,8 @@ export const FieldResultSchema = v.object({
   decidedBy: DecidedBySchema,
   /** Why the field was skipped or failed, or which fallback produced the value. */
   reason: v.optional(v.string()),
+  /** The child frame the field is in; unset for the top frame. */
+  frameId: v.optional(v.number()),
 });
 export type FieldResult = v.InferOutput<typeof FieldResultSchema>;
 
@@ -63,6 +65,8 @@ export const FillReportSchema = v.object({
   /** What the scope fell back to, e.g. no form around the focus. */
   note: v.optional(v.string()),
   fields: v.array(FieldResultSchema),
+  /** Origins of frames the extension could not reach, for "Grant access". */
+  unreachable: v.optional(v.array(v.string())),
 });
 export type FillReport = v.InferOutput<typeof FillReportSchema>;
 

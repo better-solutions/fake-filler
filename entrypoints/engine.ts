@@ -5,6 +5,8 @@ import { classifyFrame, fillFrame } from '../src/engine/fill-frame';
 import { showOutlines } from '../src/engine/overlay';
 import { revealField } from '../src/engine/reveal';
 import { resolveScope } from '../src/engine/scope';
+import { isHTMLElement } from '../src/engine/dom';
+import { useShadowRoots } from '../src/engine/walk';
 import {
   parseEngineRequest,
   type ClassifyFrameResult,
@@ -38,6 +40,8 @@ async function fill(request: FillFrameRequest): Promise<FillFrameResult> {
 export default defineUnlistedScript(() => {
   if (Reflect.get(globalThis, LOADED_FLAG) === true) return;
   Reflect.set(globalThis, LOADED_FLAG, true);
+  // The extension's getter opens closed shadow roots too.
+  useShadowRoots((el) => (isHTMLElement(el) ? browser.dom.openOrClosedShadowRoot(el) : null));
 
   browser.runtime.onMessage.addListener((message: unknown, _sender, sendResponse) => {
     const request = parseEngineRequest(message);
