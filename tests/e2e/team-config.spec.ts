@@ -113,3 +113,46 @@ test('a team config imports as a locked layer that fills, toggles, duplicates an
   expect(after.teamConfig).toBeNull();
   expect(after.fields.find((field) => field.key === 'f9')?.value).toBe('Team Corp');
 });
+
+test('export downloads the chosen layers as one file that re-imports, next to its JSON Schema', async ({
+  context,
+  extensionId,
+}) => {
+  const options = await context.newPage();
+  const base = `chrome-extension://${extensionId}`;
+  await options.goto(`${base}/options.html`);
+  await options.getByTestId('nav-team').click();
+  await options.getByTestId('team-paste-open').click();
+  await options.getByTestId('team-paste').fill(config([COMPANY_RULE], { defaultLocale: 'ja' }));
+  await options.getByTestId('team-paste-check').click();
+  await options.getByTestId('team-confirm').click();
+
+  await expect(options.getByTestId('export-name')).toHaveAttribute('placeholder', 'Acme QA');
+  await options.getByTestId('export-mine').uncheck();
+  const download = options.waitForEvent('download');
+  await options.getByTestId('export-download').click();
+  const saved = await (await download).path();
+  const { readFile } = await import('node:fs/promises');
+  const exported: unknown = JSON.parse(await readFile(saved, 'utf8'));
+  expect(exported).toMatchObject({
+    $schema: './form-filler.config.schema.json',
+    format: 'form-filler-config',
+    name: 'Acme QA',
+    source: 'https://example.com/qa/form-filler.config.json',
+    rules: [COMPANY_RULE],
+    settings: { defaultLocale: 'ja' },
+  });
+
+  // Re-importing the export changes nothing.
+  await options.getByTestId('team-paste-open').click();
+  await options.getByTestId('team-paste').fill(JSON.stringify(exported));
+  await options.getByTestId('team-paste-check').click();
+  await expect(options.getByTestId('team-diff-rules')).toContainText('+0 −0 ~0');
+  await expect(options.getByTestId('team-diff-settings')).toContainText('No changes.');
+
+  const schema = await options.evaluate(async (url) => {
+    const response = await fetch(url);
+    return response.text();
+  }, `${base}/form-filler.config.schema.json`);
+  expect(JSON.parse(schema)).toMatchObject({ title: 'Form Filler config' });
+});

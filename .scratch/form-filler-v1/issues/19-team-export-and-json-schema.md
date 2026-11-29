@@ -4,10 +4,10 @@
 
 **Blocked by:** 18 — Team config import + team layer
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Export with checkboxes team layer / mine / settings and a name defaulting to the current team name.
-- [ ] Output flattened in evaluation order (personal before team within each tier); `source` carried over; downloaded as a file.
-- [ ] Only "mine" = backup/machine-move path; re-importing it round-trips.
-- [ ] Build emits `form-filler.config.schema.json` from the valibot schemas via `@valibot/to-json-schema`.
-- [ ] Round-trip test: export → import → identical effective rules and settings.
+- [x] Export with checkboxes team layer / mine / settings and a name defaulting to the current team name.
+- [x] Output flattened in evaluation order (personal before team within each tier); `source` carried over; downloaded as a file.
+- [x] Only "mine" = backup/machine-move path; re-importing it round-trips.
+- [x] Build emits `form-filler.config.schema.json` from the valibot schemas via `@valibot/to-json-schema`.
+- [x] Round-trip test: export → import → identical effective rules and settings.

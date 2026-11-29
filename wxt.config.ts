@@ -2,6 +2,7 @@ import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'wxt';
 import { writeJaData } from './scripts/ja-data/convert';
 import { COMMANDS } from './src/shared/actions';
+import { configJsonSchema, SCHEMA_FILE } from './src/shared/config-schema';
 
 /** Host the e2e fixture server answers on; other.localhost stays unpermitted on purpose. */
 const E2E_HOST_PERMISSIONS = ['http://app.localhost/*'];
@@ -13,6 +14,10 @@ export default defineConfig({
     // The JA dataset is converted from the vendored subsets in data/ja/ on every build.
     'build:before': () => {
       writeJaData();
+    },
+    // JSON Schema for hand-editing team config files, from the import's valibot schemas.
+    'build:publicAssets': (_wxt, files) => {
+      files.push({ relativeDest: SCHEMA_FILE, contents: configJsonSchema() });
     },
   },
   vite: () => ({ plugins: [tailwindcss()] }),

@@ -236,6 +236,70 @@ export function teamLayerOf(file: ConfigFile, hash: string, importedAt: string):
   };
 }
 
+// ---------------------------------------------------------------- export
+
+/** Name of an export made without a team layer. */
+export const DEFAULT_EXPORT_NAME = 'My config';
+
+/** Relative so it resolves next to the file in the team repo; the extension ignores it. */
+export const SCHEMA_FILE = 'form-filler.config.schema.json';
+
+/** Which parts an export carries, and an optional name (defaults to the team's). */
+export interface ExportParts {
+  team: boolean;
+  mine: boolean;
+  settings: boolean;
+  name?: string;
+}
+
+export type ExportedConfig = ConfigFile & { $schema: string };
+
+/** Site tier first, then global, each personal before team; team items a personal id shadows drop out. */
+function flattened<T extends { id: string; sites?: string[] | undefined }>(
+  mine: readonly T[],
+  team: readonly T[],
+): T[] {
+  const own = new Set(mine.map((item) => item.id));
+  const theirs = team.filter((item) => !own.has(item.id));
+  const tier = (site: boolean) => (item: T) => isSiteScoped(item) === site;
+  return [
+    ...mine.filter(tier(true)),
+    ...theirs.filter(tier(true)),
+    ...mine.filter(tier(false)),
+    ...theirs.filter(tier(false)),
+  ];
+}
+
+/**
+ * One config file from the chosen parts, flattened in evaluation order. The
+ * user's team-item toggles are per-user state and stay out of the file; a
+ * re-import keeps them by id. Only "mine" is the backup path.
+ */
+export function exportConfig(config: StoredConfig, parts: ExportParts, now: Date): ExportedConfig {
+  const team = parts.team ? config.team : null;
+  const mine = parts.mine ? config.personal : { rules: [], overrides: [], settings: {} };
+  const source = team?.source;
+  let settings: PersonalSettings = {};
+  if (parts.settings) {
+    settings = effectiveSettings({
+      ...config,
+      personal: { ...config.personal, settings: mine.settings },
+      team,
+    });
+  }
+  return {
+    $schema: `./${SCHEMA_FILE}`,
+    format: CONFIG_FORMAT,
+    schemaVersion: SCHEMA_VERSION,
+    name: parts.name ?? config.team?.name ?? DEFAULT_EXPORT_NAME,
+    ...(source === undefined ? {} : { source }),
+    exportedAt: now.toISOString(),
+    rules: flattened(mine.rules, team?.rules ?? []),
+    overrides: flattened(mine.overrides, team?.overrides ?? []),
+    settings,
+  };
+}
+
 // ---------------------------------------------------------------- diff preview
 
 export interface ItemDiff {

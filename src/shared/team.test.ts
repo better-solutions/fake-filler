@@ -9,6 +9,7 @@ import {
   effectiveOverrides,
   effectiveRules,
   effectiveSettings,
+  exportConfig,
   importTeam,
   isStale,
   layerOfRule,
@@ -329,5 +330,95 @@ describe('isStale', () => {
     const exportedAt = '2026-10-01T00:00:00.000Z';
     expect(isStale(exportedAt, new Date('2026-10-31T00:00:00.000Z'))).toBe(false);
     expect(isStale(exportedAt, new Date('2026-11-01T00:00:01.000Z'))).toBe(true);
+  });
+});
+
+describe('exportConfig', () => {
+  const NOW = new Date('2026-11-29T10:00:00.000Z');
+  const team = layer({
+    name: 'Acme QA',
+    source: 'https://git.test/qa/form-filler.config.json',
+    rules: [rule('t-global'), rule('t-site', { sites: ['https://a.test'] }), rule('t-off')],
+    overrides: [override('t-ov')],
+    settings: { defaultLocale: 'ja', siteLocales: { 'https://a.test': 'ja' } },
+  });
+  const config = withTeam(team, {
+    personal: {
+      rules: [rule('m-global'), rule('m-site', { sites: ['https://a.test'] })],
+      overrides: [override('m-ov', { sites: ['https://a.test'] })],
+      settings: { safePhones: false, siteLocales: { 'https://b.test': 'en' } },
+    },
+    disabledTeamRuleIds: ['t-off'],
+  });
+  const all = { team: true, mine: true, settings: true };
+  /** Effective overrides without their layer, which an import turns into `team`. */
+  const overridesOf = (from: StoredConfig, origin: string | undefined) =>
+    effectiveOverrides(from, origin).map(({ id, key, template, sites }) => ({
+      id,
+      key,
+      template,
+      sites,
+    }));
+
+  it('flattens both layers in evaluation order, carrying name and source', () => {
+    const out = exportConfig(config, all, NOW);
+    expect(out.name).toBe('Acme QA');
+    expect(out.source).toBe('https://git.test/qa/form-filler.config.json');
+    expect(out.exportedAt).toBe(NOW.toISOString());
+    expect(out.rules.map((item) => item.id)).toEqual([
+      'm-site',
+      't-site',
+      'm-global',
+      't-global',
+      't-off',
+    ]);
+    expect(out.rules.find((item) => item.id === 't-off')?.enabled).toBe(true);
+    expect(out.overrides.map((item) => item.id)).toEqual(['m-ov', 't-ov']);
+    expect(out.settings).toEqual(effectiveSettings(config));
+  });
+
+  it('exports only the chosen parts', () => {
+    const mine = exportConfig(config, { team: false, mine: true, settings: false }, NOW);
+    expect(mine.rules.map((item) => item.id)).toEqual(['m-site', 'm-global']);
+    expect(mine.settings).toEqual({});
+    expect(mine.source).toBeUndefined();
+    const teamOnly = exportConfig(config, { team: true, mine: false, settings: true }, NOW);
+    expect(teamOnly.rules.map((item) => item.id)).toEqual(['t-site', 't-global', 't-off']);
+    expect(teamOnly.settings).toEqual(team.settings);
+    expect(exportConfig(config, { team: false, mine: true, settings: true }, NOW).settings).toEqual(
+      config.personal.settings,
+    );
+  });
+
+  it('lets the name be overridden and leaves out a team item a personal one shadows by id', () => {
+    const shadow = withTeam(layer({ rules: [rule('same')] }), {
+      personal: { rules: [rule('same', { name: 'mine' })], overrides: [], settings: {} },
+    });
+    const out = exportConfig(shadow, { ...all, name: 'Backup' }, NOW);
+    expect(out.name).toBe('Backup');
+    expect(out.rules).toEqual([rule('same', { name: 'mine' })]);
+  });
+
+  it('names a team-less export "My config"', () => {
+    expect(exportConfig(defaultConfig(), all, NOW).name).toBe('My config');
+  });
+
+  it.each([
+    ['everything', all],
+    ['only mine', { team: false, mine: true, settings: true }],
+  ])('round-trips %s: export → import → identical effective rules and settings', (_, parts) => {
+    const before = parts.team ? config : { ...config, team: null, disabledTeamRuleIds: [] };
+    const parsed = parseConfigFile(JSON.stringify(exportConfig(before, parts, NOW)), CHECKS);
+    if (!parsed.ok) throw new Error(parsed.errors.join('\n'));
+    const after = importTeam(
+      { ...defaultConfig(), disabledTeamRuleIds: before.disabledTeamRuleIds },
+      teamLayerOf(parsed.file, parsed.hash, NOW.toISOString()),
+      [],
+    );
+    for (const origin of ['https://a.test', 'https://b.test', undefined]) {
+      expect(effectiveRules(after, origin)).toEqual(effectiveRules(before, origin));
+      expect(overridesOf(after, origin)).toEqual(overridesOf(before, origin));
+    }
+    expect(effectiveSettings(after)).toEqual(effectiveSettings(before));
   });
 });

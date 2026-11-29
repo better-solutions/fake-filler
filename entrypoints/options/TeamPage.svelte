@@ -2,7 +2,9 @@
   import { browser } from 'wxt/browser';
   import { generate } from '../../src/generate';
   import {
+    DEFAULT_EXPORT_NAME,
     diffTeam,
+    exportConfig,
     isStale,
     parseConfigFile,
     personalIdsInFile,
@@ -100,6 +102,36 @@
     browser.tabs.create({ url: source }).catch((error: unknown) => {
       notice = `Could not open the source: ${String(error)}`;
     });
+  }
+
+  // ---- export
+  let exportTeam = $state(true);
+  let exportMine = $state(true);
+  let exportSettings = $state(true);
+  let exportName = $state('');
+  const defaultName = $derived(team?.name ?? DEFAULT_EXPORT_NAME);
+  const nothingToExport = $derived(!exportTeam && !exportMine && !exportSettings);
+
+  function download(): void {
+    const name = exportName.trim();
+    const file = exportConfig(
+      rulesStore.config,
+      {
+        team: exportTeam,
+        mine: exportMine,
+        settings: exportSettings,
+        ...(name === '' ? {} : { name }),
+      },
+      new Date(),
+    );
+    const blob = new Blob([`${JSON.stringify(file, null, 2)}\n`], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'form-filler.config.json';
+    link.click();
+    URL.revokeObjectURL(url);
+    notice = `Exported “${file.name}”.`;
   }
 
   function dateOf(iso: string): string {
@@ -275,7 +307,52 @@
         </div>
       </div>
     {/if}
+  </section>
 
+  <section class="flex flex-col gap-3" data-testid="team-export">
+    <h3 class="text-sm font-semibold">Export</h3>
+    <p class="text-xs text-stone-500">
+      One file in evaluation order, for the team repo — or, with only “mine”, a personal backup.
+    </p>
+    <div class="flex flex-wrap gap-4 text-sm">
+      <label class="flex items-center gap-2">
+        <input
+          type="checkbox"
+          data-testid="export-team"
+          disabled={team === null}
+          bind:checked={exportTeam}
+        />
+        Team layer
+      </label>
+      <label class="flex items-center gap-2">
+        <input type="checkbox" data-testid="export-mine" bind:checked={exportMine} />
+        Mine
+      </label>
+      <label class="flex items-center gap-2">
+        <input type="checkbox" data-testid="export-settings" bind:checked={exportSettings} />
+        Settings
+      </label>
+    </div>
+    <label class="flex items-center gap-2 text-sm">
+      Name
+      <input
+        class="rounded border border-stone-300 bg-white px-2 py-1 text-sm"
+        placeholder={defaultName}
+        data-testid="export-name"
+        bind:value={exportName}
+      />
+    </label>
+    <div>
+      <button
+        type="button"
+        class={primary}
+        data-testid="export-download"
+        disabled={nothingToExport}
+        onclick={download}
+      >
+        Download
+      </button>
+    </div>
     {#if notice}<p class="text-xs text-emerald-700" data-testid="team-notice">{notice}</p>{/if}
   </section>
 </div>
