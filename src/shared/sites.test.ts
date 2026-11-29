@@ -7,6 +7,7 @@ import {
   orderForOrigin,
   originOfInput,
   originsOfGrants,
+  revocableOrigins,
   siteItemsFor,
   sitesOfText,
   validateSites,
@@ -131,5 +132,16 @@ describe('origins', () => {
         '*://*.x.com/*',
       ]),
     ).toEqual(['https://example.com', 'http://localhost:3000']);
+  });
+});
+
+describe('revocableOrigins', () => {
+  it('lists runtime grants only: the manifest’s required patterns cannot be revoked', () => {
+    expect(
+      revocableOrigins(
+        ['http://localhost/*', 'https://b.test/*', 'https://a.test/*', '<all_urls>'],
+        ['http://localhost/*'],
+      ),
+    ).toEqual(['https://a.test', 'https://b.test']);
   });
 });

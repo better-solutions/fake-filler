@@ -4,8 +4,8 @@
 
 **Blocked by:** 10 — Shadow DOM + frames + grant; 14 — Options shell + personal field rules
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Settings page: default locale, Safe phone numbers, per-site locale table (add / change / remove); each with a `mine` / `default` source badge and reset to inherited.
-- [ ] Granted origins page: list from `chrome.permissions.getAll`, Revoke per origin via `permissions.remove`; empty state.
-- [ ] Changes are visible to the next fill and the popup without reload.
+- [x] Settings page: default locale, Safe phone numbers, per-site locale table (add / change / remove); each with a `mine` / `default` source badge and reset to inherited.
+- [x] Granted origins page: list from `chrome.permissions.getAll`, Revoke per origin via `permissions.remove`; empty state.
+- [x] Changes are visible to the next fill and the popup without reload.

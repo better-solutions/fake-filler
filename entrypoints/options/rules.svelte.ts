@@ -12,7 +12,9 @@ import {
   warnSettings,
   withOverrides,
   withRules,
+  withSetting,
   withSiteLocale,
+  type GlobalSettingKey,
   type PersonalSettings,
   type StoredConfig,
 } from '../../src/shared/settings';
@@ -98,6 +100,14 @@ class RulesStore {
   /** Save (or with `undefined`, reset) the locale of one exact origin. */
   setSiteLocale(origin: string, locale: Locale | undefined): Promise<void> {
     return this.#save((config) => withSiteLocale(config, origin, locale));
+  }
+
+  /** Save (or with `undefined`, reset) one global setting. */
+  setSetting<K extends GlobalSettingKey>(
+    key: K,
+    value: PersonalSettings[K] | undefined,
+  ): Promise<void> {
+    return this.#save((config) => withSetting(config, key, value));
   }
 
   /** Append a pasted rule; returns the id it got (a new one when it collided). */

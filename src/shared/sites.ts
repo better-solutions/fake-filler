@@ -168,6 +168,18 @@ export function originsOfGrants(patterns: readonly string[]): string[] {
   });
 }
 
+/**
+ * Origins the user granted at runtime, sorted: what the Granted origins page
+ * lists. Patterns the manifest requires cannot be revoked, so they are left out.
+ */
+export function revocableOrigins(
+  granted: readonly string[],
+  required: readonly string[],
+): string[] {
+  const fixed = new Set(required);
+  return originsOfGrants(granted.filter((pattern) => !fixed.has(pattern))).sort();
+}
+
 /** The host (with port) of an origin, as the UI shows it and a new site rule is scoped to. */
 export function hostOf(origin: string): string {
   return new URL(origin).host;

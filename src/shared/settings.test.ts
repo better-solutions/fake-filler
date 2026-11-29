@@ -11,6 +11,8 @@ import {
   requestedLocale,
   SCHEMA_VERSION,
   withSiteLocale,
+  withSetting,
+  safePhonesOf,
   type Migrations,
 } from './settings';
 
@@ -222,5 +224,29 @@ describe('config storage', () => {
       updateConfig(area, (config) => withSiteLocale(config, 'https://a.test', 'ja'), vi.fn()),
     ).rejects.toThrow(/newer version/);
     expect(area.items[CONFIG_KEY]).toEqual(newer);
+  });
+});
+
+describe('withSetting', () => {
+  it('saves a global setting, keeping the others', () => {
+    const config = readConfig(withSettings({ siteLocales: { 'https://a.test': 'ja' } }), vi.fn());
+    const saved = withSetting(withSetting(config, 'defaultLocale', 'ja'), 'safePhones', true);
+    expect(saved.personal.settings).toEqual({
+      defaultLocale: 'ja',
+      safePhones: true,
+      siteLocales: { 'https://a.test': 'ja' },
+    });
+  });
+
+  it('a reset removes the key, so it inherits the default again', () => {
+    const config = readConfig(withSettings({ defaultLocale: 'ja', safePhones: true }), vi.fn());
+    const reset = withSetting(
+      withSetting(config, 'defaultLocale', undefined),
+      'safePhones',
+      undefined,
+    );
+    expect(reset.personal.settings).toEqual({});
+    expect(requestedLocale(reset.personal.settings, undefined)).toBe('en');
+    expect(safePhonesOf(reset.personal.settings)).toBe(false);
   });
 });

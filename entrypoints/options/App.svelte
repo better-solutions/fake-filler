@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { browser } from 'wxt/browser';
   import { grantPatterns } from '../../src/shared/frames';
-  import type { Locale } from '../../src/shared/locale';
+  import { LOCALES } from '../../src/shared/locale';
   import {
     describeAction,
     displayName,
@@ -21,9 +21,12 @@
     orderForOrigin,
     originOfInput,
     originsOfGrants,
+    revocableOrigins,
     siteItemsFor,
     hostOf,
   } from '../../src/shared/sites';
+  import GrantedOrigins from './GrantedOrigins.svelte';
+  import SettingsPage from './SettingsPage.svelte';
   import OverrideEditor from './OverrideEditor.svelte';
   import PasteRule from './PasteRule.svelte';
   import RuleEditor from './RuleEditor.svelte';
@@ -40,7 +43,6 @@
     ['origins', 'Granted origins'],
     ['tools', 'Tools'],
   ];
-  const LOCALES: readonly Locale[] = ['en', 'ja'];
 
   /** The origin the popup linked to (`?origin=`), selected on open. */
   const linked = originOfInput(new URLSearchParams(location.search).get('origin') ?? '');
@@ -57,6 +59,9 @@
   let dropAt = $state<string | undefined>(undefined);
   let globalsOpen = $state(false);
   let granted = $state<string[]>([]);
+  /** Runtime grants only, for the Granted origins page. */
+  let revocable = $state<string[]>([]);
+  let revokeError = $state<string | undefined>(undefined);
   let typed = $state<string[]>([]);
   let originInput = $state('');
   let originError = $state<string | undefined>(undefined);
@@ -103,33 +108,69 @@
 
   onMount(() => {
     void rulesStore.load();
+    refreshGrants();
+    browser.permissions.onAdded.addListener(refreshGrants);
+    browser.permissions.onRemoved.addListener(refreshGrants);
+    return () => {
+      browser.permissions.onAdded.removeListener(refreshGrants);
+      browser.permissions.onRemoved.removeListener(refreshGrants);
+    };
+  });
+
+  function refreshGrants(): void {
     browser.permissions
       .getAll()
       .then(({ origins = [] }) => {
         granted = originsOfGrants(origins);
+        revocable = revocableOrigins(origins, requiredPatterns());
+        // A grant added or revoked may change the selected site's access.
+        checkAccess(untrack(() => site));
       })
       .catch(() => {
         // No list: the Sites rail still shows saved and typed origins.
       });
-  });
+  }
 
-  // Whether the extension may fill the selected site without a click on the toolbar.
-  $effect(() => {
-    const origin = site;
+  /** The host patterns the manifest requires: always granted, never revocable. */
+  function requiredPatterns(): string[] {
+    const required: unknown = browser.runtime.getManifest().host_permissions;
+    return Array.isArray(required)
+      ? required.filter((item): item is string => typeof item === 'string')
+      : [];
+  }
+
+  function revoke(origin: string): void {
+    browser.permissions
+      .remove({ origins: grantPatterns([origin]) })
+      .then((removed) => {
+        revokeError = removed ? undefined : `Could not revoke ${origin}`;
+        refreshGrants();
+      })
+      .catch((error: unknown) => {
+        revokeError = `Could not revoke ${origin}: ${String(error)}`;
+      });
+  }
+
+  /** Bumped per access check, so only the latest one's answer is shown. */
+  let accessCheck = 0;
+
+  /** Whether the extension may fill `origin` without a click on the toolbar. */
+  function checkAccess(origin: string | undefined): void {
+    const check = ++accessCheck;
     access = undefined;
     if (origin === undefined) return;
-    let live = true;
     browser.permissions
       .contains({ origins: grantPatterns([origin]) })
       .then((full) => {
-        if (live) access = full ? 'full' : 'activeTab';
+        if (check === accessCheck) access = full ? 'full' : 'activeTab';
       })
       .catch(() => {
         // Unknown: show no access line.
       });
-    return () => {
-      live = false;
-    };
+  }
+
+  $effect(() => {
+    checkAccess(site);
   });
 
   function showRules(origin: string | undefined): void {
@@ -417,6 +458,7 @@
             navButton,
             view.kind === 'page' && view.page === page && 'bg-white font-medium shadow-sm',
           ]}
+          data-testid={`nav-${page}`}
           onclick={() => (view = { kind: 'page', page })}
         >
           {label}
@@ -429,7 +471,13 @@
     {@const page = view.page}
     <main class="flex-1 overflow-y-auto p-8">
       <h2 class="mb-4 text-lg font-semibold">{PAGES.find(([p]) => p === page)?.[1]}</h2>
-      <p class="text-sm text-stone-500">Coming in a later release.</p>
+      {#if page === 'settings'}
+        <SettingsPage />
+      {:else if page === 'origins'}
+        <GrantedOrigins origins={revocable} onrevoke={revoke} error={revokeError} />
+      {:else}
+        <p class="text-sm text-stone-500">Coming in a later release.</p>
+      {/if}
     </main>
   {:else}
     <section class="flex w-md shrink-0 flex-col border-r border-stone-200">

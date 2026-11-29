@@ -147,6 +147,27 @@ export function withSiteLocale(
   return { ...config, personal: { ...config.personal, settings } };
 }
 
+/** Safe phone numbers: the user's own choice, else off. */
+export function safePhonesOf(settings: PersonalSettings): boolean {
+  return settings.safePhones ?? false;
+}
+
+/** A global setting that is a single value (not the per-site map). */
+export type GlobalSettingKey = 'defaultLocale' | 'safePhones';
+
+/** Save one global setting, or clear it with `undefined` so it inherits the default. */
+export function withSetting<K extends GlobalSettingKey>(
+  config: StoredConfig,
+  key: K,
+  value: PersonalSettings[K] | undefined,
+): StoredConfig {
+  // The destructured key is dropped on purpose: `rest` is the settings without it.
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { [key]: _previous, ...rest } = config.personal.settings;
+  const settings: PersonalSettings = value === undefined ? rest : { ...rest, [key]: value };
+  return { ...config, personal: { ...config.personal, settings } };
+}
+
 /** Replace the personal field rules. */
 export function withRules(config: StoredConfig, rules: readonly FieldRule[]): StoredConfig {
   return { ...config, personal: { ...config.personal, rules: [...rules] } };
