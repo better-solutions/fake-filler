@@ -142,6 +142,7 @@ function AntdWidgets() {
   const [plan, setPlan] = useState<string>();
   const [tags, setTags] = useState<string[]>(['basic']);
   const [pref, setPref] = useState<string>();
+  const [prefList, setPrefList] = useState<string>();
   const [place, setPlace] = useState<string[]>();
   return (
     <Form id="antd">
@@ -168,6 +169,15 @@ function AntdWidgets() {
           onChange={setPref}
         />
       </Form.Item>
+      <Form.Item label="antd prefecture list">
+        <AntSelect
+          id="antdPrefList"
+          className="w-64"
+          options={PREFECTURES.map((p) => ({ value: p, label: p }))}
+          value={prefList}
+          onChange={setPrefList}
+        />
+      </Form.Item>
       <Form.Item label="antd place">
         <Cascader
           id="antdPlace"
@@ -180,7 +190,13 @@ function AntdWidgets() {
         />
       </Form.Item>
       <pre id="antd-state">
-        {JSON.stringify({ plan: plan ?? null, tags, pref: pref ?? null, place: place ?? null })}
+        {JSON.stringify({
+          plan: plan ?? null,
+          tags,
+          pref: pref ?? null,
+          prefList: prefList ?? null,
+          place: place ?? null,
+        })}
       </pre>
     </Form>
   );

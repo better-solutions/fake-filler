@@ -143,12 +143,25 @@ export function key(el: Element, keyName: string, type: KeyEventType = 'keydown'
     new KeyboardEvent(type, {
       key: keyName,
       code,
+      // Older libraries (Tom Select) still switch on the legacy key code.
+      // eslint-disable-next-line @typescript-eslint/no-deprecated -- read by those libraries
+      keyCode: LEGACY_KEY_CODES[keyName] ?? 0,
       bubbles: true,
       composed: true,
       cancelable: true,
     }),
   );
 }
+
+/**
+ * Legacy key codes, only for deleting keys: jQuery date pickers act on a
+ * keyCode-13 Enter (picking their highlighted day), which the date commit must
+ * not trigger.
+ */
+const LEGACY_KEY_CODES: Readonly<Record<string, number>> = {
+  Backspace: 8,
+  Delete: 46,
+};
 
 function keyCodeOf(char: string): string {
   if (/^\d$/.test(char)) return `Digit${char}`;

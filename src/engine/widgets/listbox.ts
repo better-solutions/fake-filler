@@ -39,7 +39,16 @@ export interface ListboxPlan {
   clear?(): Promise<void>;
   /** The text the widget shows for its committed value(s), for verification. */
   committed(): string;
+  /**
+   * The open list renders only a window of its options, so an option that is
+   * not rendered may still exist. Read while the popup is open.
+   */
+  isVirtual?(): boolean;
 }
+
+/** Why a virtualized list without a search box got a rendered row instead of the record's value. */
+export const VIRTUAL_REASON =
+  'inconsistent with record: the list is virtualized and has no search; picked a rendered row';
 
 /**
  * Open the popup, pick the option matching `want` (searching for it if the
@@ -71,6 +80,8 @@ export async function pickFromListbox(plan: ListboxPlan, ctx: DriveContext): Pro
   if (choice === undefined)
     return { outcome: 'failed', value: want, reason: 'no options appeared' };
   const label = optionLabels(choice.item)[0] ?? '';
+  // Unmatched without a search box: the wanted option may exist but not be rendered.
+  const unreachable = !choice.matched && plan.search === undefined && (plan.isVirtual?.() ?? false);
   pointerClick(choice.item);
   await settle();
   await close(plan);
@@ -82,6 +93,7 @@ export async function pickFromListbox(plan: ListboxPlan, ctx: DriveContext): Pro
       reason: `widget does not show "${label}" after the click`,
     };
   }
+  if (unreachable) return { outcome: 'adjusted', value: label, reason: VIRTUAL_REASON };
   return picked(label, choice.matched);
 }
 
@@ -171,6 +183,18 @@ export function optionLabels(option: HTMLElement): string[] {
   const title = option.getAttribute('title');
   if (title) labels.push(title);
   return labels;
+}
+
+/**
+ * A listbox renders only part of its options: some option's `aria-setsize`
+ * (the list's full length) exceeds the `rendered` rows.
+ */
+export function isVirtualListbox(listbox: ParentNode | null, rendered: number): boolean {
+  if (listbox === null) return false;
+  const sizes = Array.from(listbox.querySelectorAll('[role=option][aria-setsize]'), (o) =>
+    Number(o.getAttribute('aria-setsize')),
+  );
+  return sizes.some((size) => Number.isFinite(size) && size > rendered);
 }
 
 /** Visible, enabled elements matching `selector` under `root`. */

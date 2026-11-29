@@ -18,6 +18,6 @@
 - **Same-person fill** — a fill that reuses the tab's last person record instead of generating a new one (single-field fills always do; page fills only when asked).
 - **Canonical value** — the single stored form of a person-record value (full-width katakana, hyphenated zip/phone). Never re-rolled per field.
 - **Format step** — the content-script pass that renders a canonical value for one field: script/width/hyphens, splitting into parts, combining with sibling-aware address lines, and fitting constraints.
-- **Adjusted** — a fill-report outcome: the field was filled, but the value was shortened (an address line without its building or 番地), truncated, clamped, or a fallback option was chosen to satisfy the page. Dropping hyphens or changing width to fit is a rendering, not an adjustment.
+- **Adjusted** — a fill-report outcome: the field was filled, but the value was shortened (an address line without its building or 番地), truncated, clamped, or a fallback option was chosen to satisfy the page. Dropping hyphens or changing width to fit is a rendering, not an adjustment. A virtualized list without search that does not render the wanted option gets a rendered row instead, reported adjusted with the reason **inconsistent with record**.
 - **Invalid** — a fill-report outcome: the field was filled, but the value misses the field's `pattern` or the page marked it invalid (`:invalid`, `aria-invalid`). Never retried.
 - **Constraints** — a field's own `maxlength`, `minlength`, `pattern`, `min`, `max` and `step`; the format step fits values to them.

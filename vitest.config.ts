@@ -79,6 +79,9 @@ export default defineConfig({
             'pikaday',
             'vanillajs-datepicker',
             'flatpickr',
+            'react-select',
+            'tom-select',
+            'choices.js',
           ],
         },
         test: {

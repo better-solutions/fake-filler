@@ -4,6 +4,7 @@ import { mountVueWidgets } from '../../fixtures/libraries/vue-widgets';
 import { fillFields } from './fill-frame';
 import type { FieldResult } from '../shared/report';
 import { first } from './test-support';
+import { VIRTUAL_REASON } from './widgets/listbox';
 
 let unmount: (() => void) | undefined;
 
@@ -41,6 +42,7 @@ describe('MUI 9 + Ant Design 6', () => {
       cities: ['Pro'],
     });
     expect(await state('antd-state')).toMatchObject({ plan: 'pro', tags: ['pro'], place: null });
+    expect(results.find((r) => r.key === 'antdPrefList')?.reason).toBe(VIRTUAL_REASON);
     expect(byDriver(results)).toEqual([
       ['mui-select', 'filled', 'Pro'],
       ['mui-select', 'filled', 'Pro'],
@@ -49,6 +51,7 @@ describe('MUI 9 + Ant Design 6', () => {
       ['rating', 'skipped', ''],
       ['antd-select', 'filled', 'Pro'],
       ['antd-select', 'filled', 'Pro'],
+      ['antd-select', 'adjusted', '北海道'],
       ['antd-select', 'adjusted', '北海道'],
       ['cascader', 'skipped', ''],
     ]);
@@ -61,6 +64,7 @@ describe('MUI 9 + Ant Design 6', () => {
       'antdPlan',
       'antdTags',
       'antdPref',
+      'antdPrefList',
       'antdPlace',
     ]);
     expect(results.map((r) => r.label)).toEqual([
@@ -72,6 +76,7 @@ describe('MUI 9 + Ant Design 6', () => {
       'antd plan',
       'antd tags',
       'antd prefecture',
+      'antd prefecture list',
       'antd place',
     ]);
   });
@@ -82,6 +87,19 @@ describe('MUI 9 + Ant Design 6', () => {
     await fillFields(document, () => '沖縄県', first);
 
     expect(await state('antd-state')).toMatchObject({ pref: '沖縄県' });
+  });
+
+  it('picks a rendered row of a virtualized antd select without search', async () => {
+    unmount = mountReactWidgets(container());
+
+    const results = await fillFields(document, () => '沖縄県', first);
+
+    expect(await state('antd-state')).toMatchObject({ prefList: '北海道' });
+    expect(results.find((r) => r.key === 'antdPrefList')).toMatchObject({
+      outcome: 'adjusted',
+      value: '北海道',
+      reason: VIRTUAL_REASON,
+    });
   });
 });
 

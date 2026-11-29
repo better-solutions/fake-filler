@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { mountAriaCombobox } from '../../fixtures/widgets/aria-combobox';
 import { fillFields } from './fill-frame';
+import { NO_MATCH_REASON } from './outcome';
 import { el, first, mount } from './test-support';
+import { VIRTUAL_REASON } from './widgets/listbox';
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -122,4 +124,64 @@ describe('adapter fallback chain', () => {
     });
     expect(keys.at(-1)).toBe('Escape');
   }, 15_000);
+});
+
+describe('virtualized lists', () => {
+  const PREFS = Array.from({ length: 50 }, (_, i) => `Pref ${String(i + 1)}`);
+
+  it('types the wanted value into a searchable list and clicks the match', async () => {
+    let value: readonly string[] = [];
+    mountAriaCombobox(
+      mount(''),
+      { id: 'pref', label: 'Prefecture', items: PREFS, rendered: 8, searchable: true },
+      (v) => (value = v),
+    );
+
+    const [result] = await fillFields(document, () => 'Pref 42', first);
+
+    expect(value).toEqual(['Pref 42']);
+    expect(result).toMatchObject({ outcome: 'filled', value: 'Pref 42', driver: 'generic-aria' });
+  });
+
+  it('picks a rendered row of an unsearchable list, reported inconsistent with record', async () => {
+    let value: readonly string[] = [];
+    mountAriaCombobox(
+      mount(''),
+      { id: 'pref', label: 'Prefecture', items: PREFS, rendered: 8 },
+      (v) => (value = v),
+    );
+
+    const [result] = await fillFields(
+      document,
+      () => 'Pref 42',
+      () => 3,
+    );
+
+    expect(value).toEqual(['Pref 4']);
+    expect(result).toMatchObject({
+      outcome: 'adjusted',
+      value: 'Pref 4',
+      reason: VIRTUAL_REASON,
+    });
+  });
+
+  it('still takes the wanted value when the window renders it', async () => {
+    mountAriaCombobox(
+      mount(''),
+      { id: 'pref', label: 'Prefecture', items: PREFS, rendered: 8 },
+      () => undefined,
+    );
+
+    const [result] = await fillFields(document, () => 'Pref 7', first);
+
+    expect(result).toMatchObject({ outcome: 'filled', value: 'Pref 7' });
+  });
+
+  it('keeps the plain random-pick reason for a short, fully rendered list', async () => {
+    mountAriaCombobox(mount(''), { id: 'plan', label: 'Plan', items: PLANS }, () => undefined);
+
+    const [result] = await fillFields(document, () => 'Lorem', first);
+
+    expect(result).toMatchObject({ outcome: 'adjusted', reason: NO_MATCH_REASON });
+  });
 });

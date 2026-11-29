@@ -51,6 +51,7 @@ export default defineConfig({
         'react-widgets': `${root}react-widgets.html`,
         'vue-widgets': `${root}vue-widgets.html`,
         'date-widgets': `${root}date-widgets.html`,
+        'select-libraries': `${root}select-libraries.html`,
       },
     },
   },

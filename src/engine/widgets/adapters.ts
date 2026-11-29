@@ -14,7 +14,8 @@ import {
 import type { DriveContext, DriverResult } from '../outcome';
 import { controlledListbox, genericPlan } from './generic-aria';
 import { DATE_ADAPTERS } from './dates';
-import { liveOptions, pickFromListbox, type ListboxPlan } from './listbox';
+import { SELECT_LIBRARY_ADAPTERS } from './select-libraries';
+import { isVirtualListbox, liveOptions, pickFromListbox, type ListboxPlan } from './listbox';
 
 /**
  * A thin, library-specific driver for one kind of widget. It is found by DOM
@@ -182,12 +183,15 @@ export const antdSelect: WidgetAdapter = {
       return mock === null ? null : closestHTML(mock, '.ant-select-dropdown');
     };
     const multiple = root.classList.contains('ant-select-multiple');
+    const options = (): HTMLElement[] => liveOptions(dropdown(), ANTD_ROW);
     return pickFromListbox(
       {
         opener: root,
         keyTarget: box,
         search: searchInput(root),
-        options: () => liveOptions(dropdown(), ANTD_ROW),
+        options,
+        // The hidden mock listbox carries the full list's aria-setsize.
+        isVirtual: () => isVirtualListbox(controlledListbox(box), options().length),
         isSelected: (row) => row.classList.contains('ant-select-item-option-selected'),
         isMultiple: () => multiple,
         clear: () => clickAll(root, '.ant-select-selection-item-remove'),
@@ -280,6 +284,7 @@ export const ADAPTERS: readonly WidgetAdapter[] = [
   antdSelect,
   vuetifySelect,
   elementSelect,
+  ...SELECT_LIBRARY_ADAPTERS,
   ...DATE_ADAPTERS,
 ];
 
@@ -314,7 +319,8 @@ export const UNSUPPORTED: readonly UnsupportedWidget[] = [
 
 /** Popup containers: whatever is inside them belongs to a widget, not the form. */
 export const POPUP_SELECTOR = [
-  '[role=listbox]',
+  // Choices.js puts role=listbox on its single-select widget root itself.
+  '[role=listbox]:not(.choices)',
   '.ant-select-dropdown',
   '.ant-picker-dropdown',
   '.ant-cascader-dropdown',
