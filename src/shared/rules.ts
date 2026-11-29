@@ -340,8 +340,12 @@ export function displayName(rule: FieldRule): string {
 
 // ---------------------------------------------------------------- list operations
 
-/** Move the rule with `id` to position `to` (clamped). */
-export function moveRule(rules: readonly FieldRule[], id: string, to: number): FieldRule[] {
+/** Move the rule (or override) with `id` to position `to` (clamped). */
+export function moveRule<T extends { id: string }>(
+  rules: readonly T[],
+  id: string,
+  to: number,
+): T[] {
   const from = rules.findIndex((r) => r.id === id);
   const moving = rules[from];
   if (moving === undefined) return [...rules];

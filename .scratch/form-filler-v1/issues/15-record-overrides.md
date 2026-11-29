@@ -4,10 +4,10 @@
 
 **Blocked by:** 14 — Options shell + personal field rules
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Overrides tab in the list; editor for key (`email`, `username`, `company`, `phone`) + value template with rendered sample.
-- [ ] Save-time: unknown placeholders; an `email` override must render to a valid email.
-- [ ] SW applies overrides when building the record, so the override is the canonical value (incl. email-confirm); first override per key in list order wins.
-- [ ] Report: Record section (`email ← override "QA catch-all"`) and shadowed overrides.
-- [ ] E2E: override applied across a cross-frame form and a same-person fill.
+- [x] Overrides tab in the list; editor for key (`email`, `username`, `company`, `phone`) + value template with rendered sample.
+- [x] Save-time: unknown placeholders; an `email` override must render to a valid email.
+- [x] SW applies overrides when building the record, so the override is the canonical value (incl. email-confirm); first override per key in list order wins.
+- [x] Report: Record section (`email ← override "QA catch-all"`) and shadowed overrides.
+- [x] E2E: override applied across a cross-frame form and a same-person fill.

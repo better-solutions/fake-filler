@@ -396,6 +396,28 @@
           {/if}
         </div>
       {/if}
+      {#if view.report.overrides !== undefined && view.report.overrides.length > 0}
+        <div class="mb-2 text-xs" data-testid="report-record">
+          <p class="font-medium text-slate-700">Record</p>
+          <ul class="font-mono text-slate-600">
+            {#each view.report.overrides as applied (applied.id)}
+              <li data-testid="report-override">{applied.key} ← override “{applied.name}”</li>
+            {/each}
+          </ul>
+        </div>
+      {/if}
+      {#if view.report.shadowedOverrides !== undefined && view.report.shadowedOverrides.length > 0}
+        <div class="mb-2 text-xs" data-testid="report-rules">
+          <p class="font-medium text-slate-700">Rules</p>
+          <ul class="text-amber-800">
+            {#each view.report.shadowedOverrides as shadowed (shadowed.id)}
+              <li data-testid="report-shadowed">
+                {shadowed.key} override “{shadowed.name}” shadowed by “{shadowed.by}”
+              </li>
+            {/each}
+          </ul>
+        </div>
+      {/if}
       {#if view.report.ruleErrors !== undefined && view.report.ruleErrors.length > 0}
         <ul class="mb-2 rounded bg-red-50 p-2 text-xs text-red-800" data-testid="rule-errors">
           {#each view.report.ruleErrors as error (error)}

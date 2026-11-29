@@ -3,6 +3,7 @@ import { DecidedBySchema, FieldPartSchema, FieldTypeSchema } from './field-type'
 import { FillScopeSchema } from './actions';
 import { LocaleDecisionSchema } from './locale';
 import { SeedSchema } from './record';
+import { AppliedOverrideSchema, ShadowedOverrideSchema } from './overrides';
 import { RuleRefSchema } from './rules';
 
 /**
@@ -68,6 +69,10 @@ export const FillReportSchema = v.object({
   /** What the scope fell back to, e.g. no form around the focus. */
   note: v.optional(v.string()),
   fields: v.array(FieldResultSchema),
+  /** Record overrides the person record was built with (`email ← override "QA catch-all"`). */
+  overrides: v.optional(v.array(AppliedOverrideSchema)),
+  /** Enabled overrides that lost to an earlier one for the same key. */
+  shadowedOverrides: v.optional(v.array(ShadowedOverrideSchema)),
   /** Field rules that threw (an unusable selector), each listed once. */
   ruleErrors: v.optional(v.array(v.string())),
   /** Origins of frames the extension could not reach, for "Grant access". */

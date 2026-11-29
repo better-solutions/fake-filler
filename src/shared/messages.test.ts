@@ -51,7 +51,10 @@ describe('fill-frame request', () => {
   it.each([
     ['another message type', { type: 'classify' }],
     ['a missing record', { type: 'fill-frame' }],
-    ['a malformed record', { type: 'fill-frame', record: { ...TEST_RECORD, phone: '555-1234' } }],
+    [
+      'a malformed record',
+      { type: 'fill-frame', record: { ...TEST_RECORD, email: 'not-an-email' } },
+    ],
     ['a non-object', 'fill-frame'],
   ])('rejects %s', (_name, input) => {
     expect(parseFillFrameRequest(input)).toBeUndefined();

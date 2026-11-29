@@ -2,6 +2,7 @@ import { browser } from 'wxt/browser';
 import { generate, type GenerateOptions } from '../generate';
 import { isRestrictedUrl, reusesRecord, type FillAction } from '../shared/actions';
 import { resolveLocale, type Locale, type LocaleDecision } from '../shared/locale';
+import { applyOverrides, type AppliedOverride, type ShadowedOverride } from '../shared/overrides';
 import type { PersonRecord } from '../shared/record';
 import { mergeFrameFields, unreachableOrigins } from '../shared/frames';
 import {
@@ -60,7 +61,11 @@ export async function runFill(
   }
   // Locale lookup and saving key on the top-level tab's origin, whichever frame holds the fields.
   const origin = originOf(url);
-  const { settings, rules: allRules } = (await saveFillAsAndLoad(origin, fillAs)).personal;
+  const {
+    settings,
+    rules: allRules,
+    overrides,
+  } = (await saveFillAsAndLoad(origin, fillAs)).personal;
   const rules = allRules.filter((rule) => rule.enabled);
   const requested = fillAs ?? requestedLocale(settings, origin);
   const safePhones = pinnedSafePhones ?? settings.safePhones;
@@ -74,6 +79,8 @@ export async function runFill(
   const stored = reusesRecord(action) ? await loadSession(tabId) : undefined;
   let record: PersonRecord;
   let decision: LocaleDecision;
+  let applied: readonly AppliedOverride[];
+  let shadowed: readonly ShadowedOverride[];
   let frames: readonly number[] = injected;
   if (stored === undefined) {
     const classified = await classifyFrames(tabId, injected, {
@@ -86,11 +93,16 @@ export async function runFill(
       requested,
       classified.flatMap(({ fields }) => fields),
     );
-    record = generate({ ...generateOptions, locale: decision.locale });
+    const today = (generateOptions.clock ?? (() => new Date()))();
+    const built = generate({ ...generateOptions, clock: () => today, locale: decision.locale });
+    // Overrides become the record's own values, so every frame and later same-person fill agrees.
+    ({ record, applied, shadowed } = applyOverrides(built, overrides, today));
   } else {
-    // The same person keeps their locale, whatever the site asks for now.
+    // The same person keeps their locale and overridden values, whatever the site asks for now.
     record = stored.record;
     decision = { locale: record.locale };
+    applied = stored.report.overrides ?? [];
+    shadowed = stored.report.shadowedOverrides ?? [];
   }
 
   const request: FillFrameRequest = {
@@ -114,6 +126,8 @@ export async function runFill(
     scope,
     ...(main.note === undefined ? {} : { note: main.note }),
     fields: mergeFrameFields(filled),
+    ...(applied.length === 0 ? {} : { overrides: [...applied] }),
+    ...(shadowed.length === 0 ? {} : { shadowedOverrides: [...shadowed] }),
     ...(ruleErrors.length === 0 ? {} : { ruleErrors }),
     ...(unreachable.length === 0 ? {} : { unreachable }),
   };

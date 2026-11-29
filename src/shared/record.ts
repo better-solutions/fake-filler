@@ -64,8 +64,8 @@ const COMMON = {
   age: v.pipe(v.number(), v.integer(), v.minValue(MIN_AGE), v.maxValue(MAX_AGE)),
   /** `{given}.{family}{2 digits}@example.com|jp`, from the (romaji) name. */
   email: v.pipe(v.string(), v.email()),
-  /** `{given}{family initial}{2–3 digits}`. */
-  username: v.pipe(v.string(), v.regex(/^[a-z]+\d{2,3}$/)),
+  /** `{given}{family initial}{2–3 digits}`, or a record override's value. */
+  username: NonEmpty,
   /** The password is rendered per field from this seed, never stored. */
   passwordSeed: SeedSchema,
 };
@@ -104,7 +104,8 @@ export const EnRecordSchema = v.object({
   locale: v.literal('en'),
   ...COMMON,
   name: PersonNameSchema,
-  phone: v.pipe(v.string(), v.regex(EN_PHONE_PATTERN)),
+  /** `EN_PHONE_PATTERN`, or a record override's value. */
+  phone: NonEmpty,
   address: AddressSchema,
   company: CompanySchema,
 });
@@ -152,8 +153,8 @@ export const JaRecordSchema = v.object({
   locale: v.literal('ja'),
   ...COMMON,
   name: JaNameSchema,
-  /** The mobile number: what an untyped phone field gets. */
-  phone: v.pipe(v.string(), v.regex(JA_MOBILE_PATTERN)),
+  /** The mobile number (`JA_MOBILE_PATTERN`, or a record override's value): what an untyped phone field gets. */
+  phone: NonEmpty,
   /** Landline whose area code belongs to the address's prefecture. */
   landline: v.pipe(v.string(), v.regex(JA_LANDLINE_PATTERN)),
   address: JaAddressSchema,

@@ -1,5 +1,6 @@
 import * as v from 'valibot';
 import { LocaleSchema, type Locale } from './locale';
+import { RecordOverrideSchema, type RecordOverride } from './overrides';
 import { FieldRuleSchema, type FieldRule } from './rules';
 
 /** Bumped whenever the stored shape changes; each bump adds a migration. */
@@ -16,15 +17,16 @@ export type PersonalSettings = v.InferOutput<typeof PersonalSettingsSchema>;
 
 /**
  * Everything `storage.local` keeps, shaped for the layers still to come:
- * personal field rules, record overrides (ticket 15) and the team layer
- * (ticket 18). Until those land, overrides stay empty and the team layer null.
+ * personal field rules, record overrides and the team layer (ticket 18).
+ * Until the team layer lands it stays null.
  */
 export const StoredConfigSchema = v.object({
   schemaVersion: v.literal(SCHEMA_VERSION),
   personal: v.object({
     /** Field rules in evaluation order: the first enabled rule that matches a field wins. */
     rules: v.array(FieldRuleSchema),
-    overrides: v.array(v.unknown()),
+    /** Record overrides in evaluation order: per key, the first enabled override wins. */
+    overrides: v.array(RecordOverrideSchema),
     settings: PersonalSettingsSchema,
   }),
   team: v.null(),
@@ -148,6 +150,14 @@ export function withSiteLocale(
 /** Replace the personal field rules. */
 export function withRules(config: StoredConfig, rules: readonly FieldRule[]): StoredConfig {
   return { ...config, personal: { ...config.personal, rules: [...rules] } };
+}
+
+/** Replace the personal record overrides. */
+export function withOverrides(
+  config: StoredConfig,
+  overrides: readonly RecordOverride[],
+): StoredConfig {
+  return { ...config, personal: { ...config.personal, overrides: [...overrides] } };
 }
 
 /** The `storage.local` key that holds the whole versioned config. */

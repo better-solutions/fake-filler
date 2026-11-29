@@ -1,0 +1,159 @@
+<script lang="ts">
+  import { generate } from '../../src/generate';
+  import {
+    OVERRIDE_KEYS,
+    generatedOverrideName,
+    validateOverride,
+    type RecordOverride,
+  } from '../../src/shared/overrides';
+  import { PLACEHOLDERS, renderTemplate, type RuleIssue } from '../../src/shared/rules';
+
+  let {
+    override,
+    newId,
+    onsave,
+    ondelete,
+  }: {
+    /** The saved override being edited; unset for a new one. */
+    override: RecordOverride | undefined;
+    /** The id a new override gets. */
+    newId: string;
+    onsave: (override: RecordOverride) => void;
+    ondelete: (id: string) => void;
+  } = $props();
+
+  /** A fixed person for the samples, so they stay put while typing. */
+  const SAMPLE_SEED = 20261129;
+  const today = new Date();
+  const samples = {
+    en: generate({ seed: SAMPLE_SEED, locale: 'en', clock: () => today }),
+    ja: generate({ seed: SAMPLE_SEED, locale: 'ja', clock: () => today }),
+  };
+
+  // The parent re-keys the editor per override.
+  // svelte-ignore state_referenced_locally
+  let draft = $state<RecordOverride>(
+    override === undefined
+      ? { id: newId, name: '', enabled: true, key: 'email', template: '' }
+      : { ...override },
+  );
+  let issues = $state<RuleIssue[]>([]);
+  let notice = $state<string | undefined>(undefined);
+
+  function save(): void {
+    notice = undefined;
+    issues = validateOverride(draft, [samples.en, samples.ja], today);
+    if (issues.length > 0) return;
+    onsave({ ...draft });
+    notice = 'Saved.';
+  }
+
+  async function copy(): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(JSON.stringify(draft, null, 2));
+      notice = 'Copied as JSON.';
+    } catch (error) {
+      notice = `Could not copy: ${String(error)}`;
+    }
+  }
+
+  function sample(locale: 'en' | 'ja'): string {
+    return draft.template === '' ? '—' : renderTemplate(draft.template, samples[locale], today);
+  }
+
+  const input = 'w-full rounded border border-stone-300 bg-white px-2 py-1 text-sm';
+</script>
+
+<form
+  class="flex flex-col gap-4"
+  data-testid="override-editor"
+  onsubmit={(event) => {
+    event.preventDefault();
+    save();
+  }}
+>
+  <h2 class="text-lg font-semibold">
+    {override === undefined ? 'New record override' : 'Edit record override'}
+  </h2>
+
+  <label class="flex flex-col gap-1 text-sm">
+    <span class="font-medium">Name</span>
+    <input
+      class={input}
+      placeholder={generatedOverrideName(draft)}
+      data-testid="override-name"
+      bind:value={draft.name}
+    />
+  </label>
+
+  <label class="flex flex-col gap-1 text-sm">
+    <span class="font-medium">Record key</span>
+    <select class={input} data-testid="override-key" bind:value={draft.key}>
+      {#each OVERRIDE_KEYS as key (key)}
+        <option value={key}>{key}</option>
+      {/each}
+    </select>
+  </label>
+
+  <label class="flex flex-col gap-1 text-sm">
+    <span class="font-medium">Value template</span>
+    <input
+      class={`${input} font-mono`}
+      placeholder="me+&#123;seed&#125;@company.com"
+      data-testid="override-template"
+      bind:value={draft.template}
+    />
+    {#each issues as issue (issue.message)}
+      <p class="text-xs text-red-700" data-testid="override-error" data-path={issue.path}>
+        ✕ {issue.message}
+      </p>
+    {/each}
+  </label>
+  <p class="font-mono text-xs text-stone-500">{PLACEHOLDERS.join(' ')}</p>
+  <p class="text-xs text-stone-500">
+    Every field, frame and same-person fill reads this value. Per key, the first enabled override in
+    the list wins.
+  </p>
+
+  <div class="rounded border border-stone-200 bg-white p-3 text-xs" data-testid="override-sample">
+    <div class="mb-1 font-medium">Sample</div>
+    <div class="flex gap-2">
+      <span class="w-6 text-stone-500">JA</span>
+      <span class="font-mono break-all" data-testid="override-sample-ja">{sample('ja')}</span>
+    </div>
+    <div class="flex gap-2">
+      <span class="w-6 text-stone-500">EN</span>
+      <span class="font-mono break-all" data-testid="override-sample-en">{sample('en')}</span>
+    </div>
+  </div>
+
+  <div class="flex items-center gap-2">
+    <button
+      type="submit"
+      class="rounded bg-stone-900 px-3 py-1 text-sm text-white"
+      data-testid="override-save"
+    >
+      Save
+    </button>
+    <button
+      type="button"
+      class="rounded border border-stone-300 bg-white px-3 py-1 text-sm"
+      onclick={copy}
+    >
+      Copy as JSON
+    </button>
+    {#if override !== undefined}
+      <button
+        type="button"
+        class="ml-auto rounded border border-red-300 bg-white px-3 py-1 text-sm text-red-700"
+        data-testid="override-delete"
+        onclick={() => {
+          ondelete(draft.id);
+        }}
+      >
+        Delete
+      </button>
+    {/if}
+  </div>
+  {#if notice}<p class="text-xs text-emerald-700" data-testid="override-notice">{notice}</p>{/if}
+</form>
