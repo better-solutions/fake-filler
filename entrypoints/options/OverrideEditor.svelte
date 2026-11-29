@@ -7,10 +7,12 @@
     type RecordOverride,
   } from '../../src/shared/overrides';
   import { PLACEHOLDERS, renderTemplate, type RuleIssue } from '../../src/shared/rules';
+  import { sitesOfText, validateSites } from '../../src/shared/sites';
 
   let {
     override,
     newId,
+    defaultSites = [],
     onsave,
     ondelete,
   }: {
@@ -18,6 +20,8 @@
     override: RecordOverride | undefined;
     /** The id a new override gets. */
     newId: string;
+    /** The sites a new override starts with: the selected site's host, if any. */
+    defaultSites?: readonly string[];
     onsave: (override: RecordOverride) => void;
     ondelete: (id: string) => void;
   } = $props();
@@ -37,20 +41,31 @@
       ? { id: newId, name: '', enabled: true, key: 'email', template: '' }
       : { ...override },
   );
+  // svelte-ignore state_referenced_locally
+  let sitesText = $state((override?.sites ?? defaultSites).join('\n'));
   let issues = $state<RuleIssue[]>([]);
   let notice = $state<string | undefined>(undefined);
 
+  /** The override as edited, with the sites textarea; no `sites` key when it is global. */
+  function current(): RecordOverride {
+    const sites = sitesOfText(sitesText);
+    const { id, name, enabled, key, template } = draft;
+    return { id, name, enabled, ...(sites.length === 0 ? {} : { sites }), key, template };
+  }
+
   function save(): void {
     notice = undefined;
-    issues = validateOverride(draft, [samples.en, samples.ja], today);
+    const next = current();
+    const sites = next.sites ?? [];
+    issues = [...validateSites(sites), ...validateOverride(next, [samples.en, samples.ja], today)];
     if (issues.length > 0) return;
-    onsave({ ...draft });
+    onsave(next);
     notice = 'Saved.';
   }
 
   async function copy(): Promise<void> {
     try {
-      await navigator.clipboard.writeText(JSON.stringify(draft, null, 2));
+      await navigator.clipboard.writeText(JSON.stringify(current(), null, 2));
       notice = 'Copied as JSON.';
     } catch (error) {
       notice = `Could not copy: ${String(error)}`;
@@ -87,6 +102,16 @@
   </label>
 
   <label class="flex flex-col gap-1 text-sm">
+    <span class="font-medium">Sites</span>
+    <textarea
+      class={`${input} font-mono`}
+      rows="2"
+      placeholder="one host pattern per line, e.g. *.example.com; blank = global"
+      data-testid="override-sites"
+      bind:value={sitesText}></textarea>
+  </label>
+
+  <label class="flex flex-col gap-1 text-sm">
     <span class="font-medium">Record key</span>
     <select class={input} data-testid="override-key" bind:value={draft.key}>
       {#each OVERRIDE_KEYS as key (key)}
@@ -103,7 +128,7 @@
       data-testid="override-template"
       bind:value={draft.template}
     />
-    {#each issues as issue (issue.message)}
+    {#each issues.filter((issue) => issue.path !== 'sites') as issue (issue.message)}
       <p class="text-xs text-red-700" data-testid="override-error" data-path={issue.path}>
         ✕ {issue.message}
       </p>

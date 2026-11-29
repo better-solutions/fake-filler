@@ -19,11 +19,13 @@
     type FieldRule,
     type RuleIssue,
   } from '../../src/shared/rules';
+  import { validateSites } from '../../src/shared/sites';
   import * as v from 'valibot';
 
   let {
     rule,
     newId,
+    defaultSites = [],
     onsave,
     ondelete,
   }: {
@@ -31,6 +33,8 @@
     rule: FieldRule | undefined;
     /** The id a new rule gets. */
     newId: string;
+    /** The sites a new rule starts with: the selected site's host, if any. */
+    defaultSites?: readonly string[];
     onsave: (rule: FieldRule) => void;
     ondelete: (id: string) => void;
   } = $props();
@@ -45,7 +49,9 @@
 
   // The draft starts from the rule it was opened with; the parent re-keys the editor per rule.
   // svelte-ignore state_referenced_locally
-  let draft = $state<RuleDraft>(rule === undefined ? emptyDraft(newId) : draftOf(rule));
+  let draft = $state<RuleDraft>(
+    rule === undefined ? emptyDraft(newId, defaultSites) : draftOf(rule),
+  );
   let issues = $state<RuleIssue[]>([]);
   let notice = $state<string | undefined>(undefined);
 
@@ -67,7 +73,7 @@
       issues = [{ path: built.path, message: built.message }];
       return;
     }
-    issues = validateRule(built.rule);
+    issues = [...validateSites(built.rule.sites ?? []), ...validateRule(built.rule)];
     if (issues.length > 0) return;
     onsave(built.rule);
     notice = 'Saved.';
@@ -118,6 +124,17 @@
       data-testid="rule-name"
       bind:value={draft.name}
     />
+  </label>
+
+  <label class="flex flex-col gap-1 text-sm">
+    <span class="font-medium">Sites</span>
+    <textarea
+      class={mono}
+      rows="2"
+      placeholder="one host pattern per line, e.g. *.example.com; blank = global"
+      data-testid="rule-sites"
+      bind:value={draft.sites}></textarea>
+    {@render error('sites')}
   </label>
 
   <fieldset class="flex flex-col gap-2 rounded border border-stone-200 p-3">

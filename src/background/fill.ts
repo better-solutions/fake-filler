@@ -4,6 +4,8 @@ import { isRestrictedUrl, reusesRecord, type FillAction } from '../shared/action
 import { resolveLocale, type Locale, type LocaleDecision } from '../shared/locale';
 import { applyOverrides, type AppliedOverride, type ShadowedOverride } from '../shared/overrides';
 import type { PersonRecord } from '../shared/record';
+import { unmatchedSiteRules } from '../shared/rules';
+import { orderForOrigin } from '../shared/sites';
 import { mergeFrameFields, unreachableOrigins } from '../shared/frames';
 import {
   parseClassifyFrameResult,
@@ -64,9 +66,14 @@ export async function runFill(
   const {
     settings,
     rules: allRules,
-    overrides,
+    overrides: allOverrides,
   } = (await saveFillAsAndLoad(origin, fillAs)).personal;
-  const rules = allRules.filter((rule) => rule.enabled);
+  // Site rules for this tab's origin run before the global ones; other sites' rules not at all.
+  const rules = orderForOrigin(
+    allRules.filter((rule) => rule.enabled),
+    origin,
+  );
+  const overrides = orderForOrigin(allOverrides, origin);
   const requested = fillAs ?? requestedLocale(settings, origin);
   const safePhones = pinnedSafePhones ?? settings.safePhones;
 
@@ -121,6 +128,9 @@ export async function runFill(
   if (main === undefined) throw malformed(tabId);
   const unreachable = everyFrame ? await unreachableOf(tabId, injected) : [];
   const ruleErrors = [...new Set(filled.flatMap((frame) => frame.ruleErrors ?? []))];
+  const fields = mergeFrameFields(filled);
+  // Only a page fill saw every field a site rule could have matched.
+  const unmatched = scope === 'page' ? unmatchedSiteRules(rules, origin, fields) : [];
 
   const report: FillReport = {
     pageUrl: main.url,
@@ -129,10 +139,11 @@ export async function runFill(
     locale: decision,
     scope,
     ...(main.note === undefined ? {} : { note: main.note }),
-    fields: mergeFrameFields(filled),
+    fields,
     ...(applied.length === 0 ? {} : { overrides: [...applied] }),
     ...(shadowed.length === 0 ? {} : { shadowedOverrides: [...shadowed] }),
     ...(invalid.length === 0 ? {} : { invalidOverrides: [...invalid] }),
+    ...(unmatched.length === 0 ? {} : { unmatchedSiteRules: unmatched }),
     ...(ruleErrors.length === 0 ? {} : { ruleErrors }),
     ...(unreachable.length === 0 ? {} : { unreachable }),
   };

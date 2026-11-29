@@ -1,6 +1,8 @@
 import { browser } from 'wxt/browser';
 import { type RecordOverride } from '../../src/shared/overrides';
-import { moveById, pasteRule, upsertById, type FieldRule } from '../../src/shared/rules';
+import type { Locale } from '../../src/shared/locale';
+import { pasteRule, upsertById, type FieldRule } from '../../src/shared/rules';
+import { moveInTier } from '../../src/shared/sites';
 import {
   CONFIG_KEY,
   defaultConfig,
@@ -10,13 +12,16 @@ import {
   warnSettings,
   withOverrides,
   withRules,
+  withSiteLocale,
+  type PersonalSettings,
   type StoredConfig,
 } from '../../src/shared/settings';
 
-/** The personal field rules and record overrides, kept in step with `storage.local`. */
+/** The personal field rules, record overrides and settings, kept in step with `storage.local`. */
 class RulesStore {
   rules = $state<FieldRule[]>([]);
   overrides = $state<RecordOverride[]>([]);
+  settings = $state<PersonalSettings>({});
   loaded = $state(false);
   error = $state<string | undefined>(undefined);
 
@@ -27,6 +32,7 @@ class RulesStore {
     this.#config = config;
     this.rules = config.personal.rules;
     this.overrides = config.personal.overrides;
+    this.settings = config.personal.settings;
   }
 
   async load(): Promise<void> {
@@ -72,8 +78,26 @@ class RulesStore {
     );
   }
 
-  move(id: string, to: number): Promise<void> {
-    return this.#saveRules((rules) => moveById(rules, id, to));
+  /** Move a rule before another of its tier, or to its tier's end. */
+  move(id: string, beforeId: string | undefined): Promise<void> {
+    return this.#saveRules((rules) => moveInTier(rules, id, beforeId));
+  }
+
+  /** Flip `enabled` on the given rules and overrides at once (the site header's bulk toggle). */
+  setManyEnabled(ids: ReadonlySet<string>, enabled: boolean): Promise<void> {
+    const flip = <T extends { id: string; enabled: boolean }>(list: readonly T[]): T[] =>
+      list.map((item) => (ids.has(item.id) ? { ...item, enabled } : item));
+    return this.#save((config) =>
+      withOverrides(
+        withRules(config, flip(config.personal.rules)),
+        flip(config.personal.overrides),
+      ),
+    );
+  }
+
+  /** Save (or with `undefined`, reset) the locale of one exact origin. */
+  setSiteLocale(origin: string, locale: Locale | undefined): Promise<void> {
+    return this.#save((config) => withSiteLocale(config, origin, locale));
   }
 
   /** Append a pasted rule; returns the id it got (a new one when it collided). */
@@ -96,8 +120,8 @@ class RulesStore {
     return this.#saveOverrides((list) => list.map((o) => (o.id === id ? { ...o, enabled } : o)));
   }
 
-  moveOverride(id: string, to: number): Promise<void> {
-    return this.#saveOverrides((list) => moveById(list, id, to));
+  moveOverride(id: string, beforeId: string | undefined): Promise<void> {
+    return this.#saveOverrides((list) => moveInTier(list, id, beforeId));
   }
 }
 

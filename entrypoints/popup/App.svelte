@@ -14,6 +14,7 @@
     type FillReport,
   } from '../../src/shared/report';
   import { parseTabSession, tabSessionKey } from '../../src/shared/session';
+  import { hostOf, siteItemsFor } from '../../src/shared/sites';
   import {
     CONFIG_KEY,
     defaultLocaleOf,
@@ -157,17 +158,21 @@
     /** What the user saved for this origin; unset means it inherits the default. */
     saved: Locale | undefined;
     defaultLocale: Locale;
+    /** Enabled field rules and overrides scoped to a pattern covering this origin. */
+    siteItems: number;
   }
 
   let site = $state<SiteLocale | undefined>();
   let siteError = $state<string | undefined>();
 
   function showSite(origin: string, config: StoredConfig): void {
-    const { settings } = config.personal;
+    const { settings, rules, overrides } = config.personal;
+    const enabled = [...rules, ...overrides].filter((item) => item.enabled);
     site = {
       origin,
       saved: siteLocaleOf(settings, origin),
       defaultLocale: defaultLocaleOf(settings),
+      siteItems: siteItemsFor(enabled, origin).length,
     };
   }
 
@@ -189,8 +194,12 @@
       });
   }
 
-  function hostOf(origin: string): string {
-    return new URL(origin).host;
+  /** The options page with this origin selected in its Sites view. */
+  function openSiteRules(origin: string): void {
+    const url = browser.runtime.getURL(`/options.html?origin=${encodeURIComponent(origin)}`);
+    browser.tabs.create({ url }).catch((error: unknown) => {
+      siteError = `Could not open the options page: ${String(error)}`;
+    });
   }
 
   async function resolveTabId(): Promise<number | undefined> {
@@ -318,6 +327,17 @@
         </button>
       {/if}
     </div>
+    <button
+      type="button"
+      class="mb-3 block text-xs text-sky-700 hover:underline"
+      data-testid="site-rules-link"
+      onclick={() => {
+        if (site) openSiteRules(site.origin);
+      }}
+    >
+      {site.siteItems}
+      {site.siteItems === 1 ? 'site rule' : 'site rules'} active for this site
+    </button>
     {#if siteError}
       <p class="mb-2 text-xs text-red-700">{siteError}</p>
     {/if}
@@ -406,10 +426,15 @@
           </ul>
         </div>
       {/if}
-      {#if (view.report.shadowedOverrides ?? []).length > 0 || (view.report.invalidOverrides ?? []).length > 0}
+      {#if (view.report.shadowedOverrides ?? []).length > 0 || (view.report.invalidOverrides ?? []).length > 0 || (view.report.unmatchedSiteRules ?? []).length > 0}
         <div class="mb-2 text-xs" data-testid="report-rules">
           <p class="font-medium text-slate-700">Rules</p>
           <ul class="text-amber-800">
+            {#each view.report.unmatchedSiteRules ?? [] as unmatched (unmatched.id)}
+              <li data-testid="report-unmatched-rule">
+                site rule “{unmatched.name}” matched no field
+              </li>
+            {/each}
             {#each view.report.invalidOverrides ?? [] as bad (bad.id)}
               <li data-testid="report-invalid-override">
                 {bad.key} override “{bad.name}” not applied: “{bad.value}” is not a valid {bad.key}

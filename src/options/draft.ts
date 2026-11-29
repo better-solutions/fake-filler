@@ -9,6 +9,7 @@ import {
   type RuleFormat,
   type RuleMatch,
 } from '../shared/rules';
+import { sitesOfText } from '../shared/sites';
 import { formatField } from '../engine/format/format';
 
 /**
@@ -19,6 +20,8 @@ export interface RuleDraft {
   id: string;
   name: string;
   enabled: boolean;
+  /** Host patterns, one per line; blank means global. */
+  sites: string;
   selector: string;
   label: string;
   nameMatch: string;
@@ -42,11 +45,12 @@ export const ACTION_KINDS = [
 ] as const satisfies readonly RuleAction['kind'][];
 export const RULE_FIELD_TYPES = FIELD_TYPES.filter((type) => type !== 'generic');
 
-export function emptyDraft(id: string): RuleDraft {
+export function emptyDraft(id: string, sites: readonly string[] = []): RuleDraft {
   return {
     id,
     name: '',
     enabled: true,
+    sites: sites.join('\n'),
     selector: '',
     label: '',
     nameMatch: '',
@@ -68,6 +72,7 @@ export function draftOf(rule: FieldRule): RuleDraft {
     ...emptyDraft(rule.id),
     name: rule.name,
     enabled: rule.enabled,
+    sites: (rule.sites ?? []).join('\n'),
     selector: rule.match.selector ?? '',
     label: rule.match.label ?? '',
     nameMatch: rule.match.name ?? '',
@@ -103,12 +108,14 @@ export function ruleOf(draft: RuleDraft): DraftResult {
   if (draft.nameMatch.trim() !== '') match.name = draft.nameMatch.trim();
   const action = actionOf(draft);
   if (!action.ok) return action;
+  const sites = sitesOfText(draft.sites);
   return {
     ok: true,
     rule: {
       id: draft.id,
       name: draft.name.trim(),
       enabled: draft.enabled,
+      ...(sites.length === 0 ? {} : { sites }),
       match,
       action: action.action,
     },

@@ -7,7 +7,6 @@ import {
   formatHintsOfRule,
   generatedName,
   matchesText,
-  moveById,
   parseRuleJson,
   pasteRule,
   renderTemplate,
@@ -16,6 +15,7 @@ import {
   unknownPlaceholders,
   upsertById,
   type FieldRule,
+  unmatchedSiteRules,
 } from './rules';
 import { defaultConfig, readConfig, withRules } from './settings';
 import { TEST_JA_RECORD, TEST_RECORD } from './test-record';
@@ -173,12 +173,6 @@ describe('applicableFormats', () => {
 });
 
 describe('list operations', () => {
-  it('moves a rule within the list', () => {
-    const rules = [rule({ id: 'a' }), rule({ id: 'b' }), rule({ id: 'c' })];
-    expect(moveById(rules, 'c', 0).map((r) => r.id)).toEqual(['c', 'a', 'b']);
-    expect(moveById(rules, 'a', 2).map((r) => r.id)).toEqual(['b', 'c', 'a']);
-  });
-
   it('round-trips a rule through JSON, id included', () => {
     const json = ruleToJson(rule({ id: 'abc' }));
     expect(json).toContain('"id": "abc"');
@@ -220,7 +214,6 @@ describe('more rule helpers', () => {
     const a = rule({ id: 'a' });
     expect(upsertById([a], { ...a, name: 'x' })).toEqual([{ ...a, name: 'x' }]);
     expect(upsertById([a], rule({ id: 'b' })).map((r) => r.id)).toEqual(['a', 'b']);
-    expect(moveById([a], 'zz', 0)).toEqual([a]);
   });
 
   it('describes a matcher with no condition', () => {
@@ -234,5 +227,44 @@ describe('more rule helpers', () => {
     expect(readConfig(config, () => undefined).personal.rules).toEqual([rule()]);
     const broken = { ...config, personal: { ...config.personal, rules: [{ id: 'x' }] } };
     expect(readConfig(broken, () => undefined).personal.rules).toEqual([]);
+  });
+});
+
+const siteItem = (id: string, sites: string[], enabled = true) => ({ id, sites, enabled });
+const globalItem = (id: string, enabled = true) => ({ id, enabled });
+
+describe('unmatchedSiteRules', () => {
+  it('names enabled site rules for the origin that decided no field', () => {
+    const rules = [
+      {
+        ...siteItem('s1', ['a.com']),
+        name: 'one',
+        match: { name: 'x' },
+        action: { kind: 'skip' as const },
+      },
+      {
+        ...siteItem('s2', ['a.com']),
+        name: 'two',
+        match: { name: 'y' },
+        action: { kind: 'skip' as const },
+      },
+      {
+        ...siteItem('s3', ['a.com'], false),
+        name: '',
+        match: { name: 'z' },
+        action: { kind: 'skip' as const },
+      },
+      { ...globalItem('g'), name: 'g', match: { name: 'z' }, action: { kind: 'skip' as const } },
+    ];
+    expect(
+      unmatchedSiteRules(rules, 'https://a.com', [{ rule: { id: 's1', name: 'one' } }, {}]),
+    ).toEqual([{ id: 's2', name: 'two' }]);
+  });
+});
+
+describe('rule sites', () => {
+  it('rejects a pasted rule with a path in its sites', () => {
+    const json = JSON.stringify({ ...rule({ id: 'p' }), sites: ['example.com/login'] });
+    expect(parseRuleJson(json)).toMatchObject({ ok: false });
   });
 });

@@ -75,6 +75,8 @@ export const FillReportSchema = v.object({
   shadowedOverrides: v.optional(v.array(ShadowedOverrideSchema)),
   /** Winning overrides left out because they rendered an invalid value for this person. */
   invalidOverrides: v.optional(v.array(AppliedOverrideSchema)),
+  /** Enabled site rules for this origin that decided no field (page fills only). */
+  unmatchedSiteRules: v.optional(v.array(RuleRefSchema)),
   /** Field rules that threw (an unusable selector), each listed once. */
   ruleErrors: v.optional(v.array(v.string())),
   /** Origins of frames the extension could not reach, for "Grant access". */

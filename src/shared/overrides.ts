@@ -1,5 +1,6 @@
 import * as v from 'valibot';
 import type { PersonRecord } from './record';
+import { SitesSchema } from './sites';
 import { renderTemplate, unknownPlaceholders, type RuleIssue } from './rules';
 
 /**
@@ -17,6 +18,8 @@ export const RecordOverrideSchema = v.object({
   /** Blank means "generated from key and template". */
   name: v.string(),
   enabled: v.boolean(),
+  /** Host patterns the override is scoped to; unset or empty means global. */
+  sites: SitesSchema,
   key: OverrideKeySchema,
   template: v.string(),
 });

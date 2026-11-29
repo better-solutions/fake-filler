@@ -20,6 +20,14 @@ describe('rule drafts', () => {
     });
   });
 
+  it('keeps sites one per line and round-trips them', () => {
+    const draft = { ...emptyDraft('x', ['a.com']), sites: ' a.com \n\n*.b.com', name: 'n' };
+    const result = ruleOf(draft);
+    expect(result).toMatchObject({ ok: true, rule: { sites: ['a.com', '*.b.com'] } });
+    if (result.ok) expect(draftOf(result.rule).sites).toBe('a.com\n*.b.com');
+    expect(emptyDraft('y', ['a.com', 'b.com']).sites).toBe('a.com\nb.com');
+  });
+
   it('keeps only format options that apply to the type, and a 1-based slice part', () => {
     const draft = {
       ...emptyDraft('x'),

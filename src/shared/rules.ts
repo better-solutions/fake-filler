@@ -8,6 +8,7 @@ import {
   type FormatHints,
 } from './field-type';
 import { createRng } from './prng';
+import { siteItemsFor, SitesSchema } from './sites';
 import type { PersonRecord } from './record';
 
 /**
@@ -54,6 +55,8 @@ export const FieldRuleSchema = v.object({
   /** Blank means "generated from the matcher and action". */
   name: v.string(),
   enabled: v.boolean(),
+  /** Host patterns the rule is scoped to; unset or empty means global. */
+  sites: SitesSchema,
   match: RuleMatchSchema,
   action: RuleActionSchema,
 });
@@ -340,20 +343,6 @@ export function displayName(rule: FieldRule): string {
 
 // ---------------------------------------------------------------- list operations
 
-/** Move the item (rule or override) with `id` to position `to` (clamped). */
-export function moveById<T extends { id: string }>(
-  rules: readonly T[],
-  id: string,
-  to: number,
-): T[] {
-  const from = rules.findIndex((r) => r.id === id);
-  const moving = rules[from];
-  if (moving === undefined) return [...rules];
-  const rest = rules.filter((r) => r.id !== id);
-  const at = Math.min(Math.max(0, to), rest.length);
-  return [...rest.slice(0, at), moving, ...rest.slice(at)];
-}
-
 /** Add, or replace the item (rule or override) with the same id. */
 export function upsertById<T extends { id: string }>(items: readonly T[], item: T): T[] {
   return items.some((i) => i.id === item.id)
@@ -392,4 +381,16 @@ export function pasteRule(
 ): FieldRule[] {
   const id = rules.some((r) => r.id === rule.id) ? newId() : rule.id;
   return [...rules, { ...rule, id }];
+}
+
+/** Enabled site rules for the origin that decided none of the fields, for the report. */
+export function unmatchedSiteRules(
+  rules: readonly FieldRule[],
+  origin: string | undefined,
+  fields: readonly { rule?: RuleRef | undefined }[],
+): RuleRef[] {
+  const decided = new Set(fields.flatMap((field) => (field.rule ? [field.rule.id] : [])));
+  return siteItemsFor(rules, origin)
+    .filter((rule) => rule.enabled && !decided.has(rule.id))
+    .map((rule) => ({ id: rule.id, name: displayName(rule) }));
 }

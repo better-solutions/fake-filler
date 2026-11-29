@@ -1,5 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { browser } from 'wxt/browser';
+  import { grantPatterns } from '../../src/shared/frames';
+  import type { Locale } from '../../src/shared/locale';
   import {
     describeAction,
     displayName,
@@ -12,30 +15,69 @@
     shadowedOverrides,
     type RecordOverride,
   } from '../../src/shared/overrides';
+  import { defaultLocaleOf, siteLocaleOf } from '../../src/shared/settings';
+  import {
+    isSiteScoped,
+    orderForOrigin,
+    originOfInput,
+    originsOfGrants,
+    siteItemsFor,
+    hostOf,
+  } from '../../src/shared/sites';
   import OverrideEditor from './OverrideEditor.svelte';
   import PasteRule from './PasteRule.svelte';
   import RuleEditor from './RuleEditor.svelte';
   import Toggle from './Toggle.svelte';
   import { rulesStore } from './rules.svelte';
 
-  type Page = 'sites' | 'team' | 'settings' | 'origins' | 'tools';
+  type Page = 'team' | 'settings' | 'origins' | 'tools';
   type View = { kind: 'rules' } | { kind: 'page'; page: Page };
+  type Item = FieldRule | RecordOverride;
 
   const PAGES: readonly (readonly [Page, string])[] = [
-    ['sites', 'Sites'],
     ['team', 'Team config'],
     ['settings', 'Settings'],
     ['origins', 'Granted origins'],
     ['tools', 'Tools'],
   ];
+  const LOCALES: readonly Locale[] = ['en', 'ja'];
+
+  /** The origin the popup linked to (`?origin=`), selected on open. */
+  const linked = originOfInput(new URLSearchParams(location.search).get('origin') ?? '');
 
   let view = $state<View>({ kind: 'rules' });
+  /** The selected site: the list shows its site rules, then the global ones collapsed. */
+  let site = $state<string | undefined>(linked);
   /** Which list the middle pane shows: overrides are a separate list, evaluated per key. */
   let tab = $state<'rules' | 'overrides'>('rules');
   /** The rule open in the editor: a saved rule's id, or a new rule's id. */
   let selected = $state<{ id: string; isNew: boolean } | undefined>(undefined);
-  let dragging = $state<string | undefined>(undefined);
-  let dropAt = $state<number | undefined>(undefined);
+  let dragging = $state<{ id: string; site: boolean } | undefined>(undefined);
+  /** Where a drop would land: before an item's id, or at a tier's end. */
+  let dropAt = $state<string | undefined>(undefined);
+  let globalsOpen = $state(false);
+  let granted = $state<string[]>([]);
+  let typed = $state<string[]>([]);
+  let originInput = $state('');
+  let originError = $state<string | undefined>(undefined);
+  let access = $state<'full' | 'activeTab' | undefined>(undefined);
+
+  const list: readonly Item[] = $derived(tab === 'rules' ? rulesStore.rules : rulesStore.overrides);
+  /** Tier 1: every site rule, or with a site selected, the ones that run there. */
+  const siteTier = $derived(
+    site === undefined ? list.filter((item) => isSiteScoped(item)) : siteItemsFor(list, site),
+  );
+  const globalTier = $derived(list.filter((item) => !isSiteScoped(item)));
+  const siteOrigins = $derived(
+    [
+      ...new Set([
+        ...granted,
+        ...Object.keys(rulesStore.settings.siteLocales ?? {}),
+        ...(linked === undefined ? [] : [linked]),
+        ...typed,
+      ]),
+    ].sort(),
+  );
 
   const selectedRule = $derived(
     selected === undefined ? undefined : rulesStore.rules.find((r) => r.id === selected?.id),
@@ -43,13 +85,71 @@
   const selectedOverride = $derived(
     selected === undefined ? undefined : rulesStore.overrides.find((o) => o.id === selected?.id),
   );
-  /** Which override shadows each one (by id), in list order. */
+  /**
+   * Which override shadows each one (by id), in evaluation order: on the
+   * selected site, else among the global overrides.
+   */
   const shadowedBy = $derived(
-    new Map(shadowedOverrides(rulesStore.overrides).map((s) => [s.id, s.by])),
+    new Map(
+      shadowedOverrides(
+        site === undefined
+          ? rulesStore.overrides.filter((o) => !isSiteScoped(o))
+          : orderForOrigin(rulesStore.overrides, site),
+      ).map((s) => [s.id, s.by]),
+    ),
   );
-  const listLength = $derived(
-    tab === 'rules' ? rulesStore.rules.length : rulesStore.overrides.length,
-  );
+  /** A new rule on a selected site starts scoped to its host. */
+  const defaultSites = $derived(site === undefined ? [] : [hostOf(site)]);
+
+  onMount(() => {
+    void rulesStore.load();
+    browser.permissions
+      .getAll()
+      .then(({ origins = [] }) => {
+        granted = originsOfGrants(origins);
+      })
+      .catch(() => {
+        // No list: the Sites rail still shows saved and typed origins.
+      });
+  });
+
+  // Whether the extension may fill the selected site without a click on the toolbar.
+  $effect(() => {
+    const origin = site;
+    access = undefined;
+    if (origin === undefined) return;
+    let live = true;
+    browser.permissions
+      .contains({ origins: grantPatterns([origin]) })
+      .then((full) => {
+        if (live) access = full ? 'full' : 'activeTab';
+      })
+      .catch(() => {
+        // Unknown: show no access line.
+      });
+    return () => {
+      live = false;
+    };
+  });
+
+  function showRules(origin: string | undefined): void {
+    view = { kind: 'rules' };
+    site = origin;
+    selected = undefined;
+    globalsOpen = false;
+  }
+
+  function addOrigin(): void {
+    const origin = originOfInput(originInput);
+    if (origin === undefined) {
+      originError = 'Not an origin';
+      return;
+    }
+    originError = undefined;
+    originInput = '';
+    if (!typed.includes(origin)) typed = [...typed, origin];
+    showRules(origin);
+  }
 
   function showTab(next: 'rules' | 'overrides'): void {
     tab = next;
@@ -84,14 +184,17 @@
     void rulesStore.removeOverride(id);
   }
 
-  onMount(() => {
-    void rulesStore.load();
-  });
+  function rowName(item: Item): string {
+    return 'key' in item ? displayOverrideName(item) : displayName(item);
+  }
 
-  function matcherSummary({ match }: FieldRule): string {
-    return [match.selector, match.label, match.name]
+  function rowSummary(item: Item): string {
+    if ('key' in item) return `${item.key} ← ${item.template}`;
+    const { match } = item;
+    const matcher = [match.selector, match.label, match.name]
       .filter((part) => part !== undefined)
       .join(' · ');
+    return `${matcher} → ${describeAction(item.action)}`;
   }
 
   function create(): void {
@@ -114,29 +217,142 @@
     });
   }
 
-  function toggler(id: string): (on: boolean) => void {
-    return (on) => void rulesStore.setEnabled(id, on);
+  function toggle(id: string, on: boolean): void {
+    void (tab === 'rules' ? rulesStore.setEnabled(id, on) : rulesStore.setOverrideEnabled(id, on));
   }
 
-  function overrideToggler(id: string): (on: boolean) => void {
-    return (on) => void rulesStore.setOverrideEnabled(id, on);
+  /** Disable all / Enable all: the shown site rules only, never the global ones. */
+  function setSiteTier(on: boolean): void {
+    void rulesStore.setManyEnabled(new Set(siteTier.map((item) => item.id)), on);
   }
 
-  function drop(index: number): void {
-    const id = dragging;
+  /** Drop before `beforeId` (or at the tier's end); only within the dragged item's tier. */
+  function drop(beforeId: string | undefined, siteDrop: boolean): void {
+    const moving = dragging;
     dragging = undefined;
     dropAt = undefined;
-    if (id === undefined) return;
-    const list: readonly { id: string }[] =
-      tab === 'rules' ? rulesStore.rules : rulesStore.overrides;
-    const from = list.findIndex((r) => r.id === id);
-    // Dropping below itself shifts the target up by one once the rule is lifted out.
-    const to = from < index ? index - 1 : index;
-    void (tab === 'rules' ? rulesStore.move(id, to) : rulesStore.moveOverride(id, to));
+    if (moving?.site !== siteDrop) return;
+    void (tab === 'rules'
+      ? rulesStore.move(moving.id, beforeId)
+      : rulesStore.moveOverride(moving.id, beforeId));
   }
 
   const navButton = 'w-full truncate rounded px-2 py-1 text-left text-sm';
+  const smallButton = 'rounded border border-stone-300 bg-white px-2 py-0.5 text-xs';
 </script>
+
+{#snippet row(item: Item, siteRow: boolean)}
+  {@const by = shadowedBy.get(item.id)}
+  <li
+    draggable="true"
+    class={[
+      'flex cursor-pointer items-start gap-2 border-b border-stone-100 px-3 py-2',
+      selected?.id === item.id ? 'bg-sky-50 ring-1 ring-sky-300 ring-inset' : 'hover:bg-stone-50',
+      !item.enabled && 'opacity-50',
+      dropAt === item.id && 'border-t-2 border-t-sky-500',
+    ]}
+    data-testid={tab === 'rules' ? 'rule-row' : 'override-row'}
+    data-rule-id={item.id}
+    ondragstart={(event) => {
+      dragging = { id: item.id, site: siteRow };
+      event.dataTransfer?.setData('text/plain', item.id);
+    }}
+    ondragover={(event) => {
+      if (dragging?.site !== siteRow) return;
+      event.preventDefault();
+      dropAt = item.id;
+    }}
+    ondragend={() => {
+      dragging = undefined;
+      dropAt = undefined;
+    }}
+    ondrop={(event) => {
+      event.preventDefault();
+      drop(item.id, siteRow);
+    }}
+  >
+    <span class="w-3 pt-0.5 text-xs text-stone-300">⋮</span>
+    <button
+      type="button"
+      class="min-w-0 flex-1 text-left"
+      onclick={() => (selected = { id: item.id, isNew: false })}
+    >
+      <span
+        class="block truncate text-sm font-medium"
+        data-testid={tab === 'rules' ? 'rule-row-name' : 'override-row-name'}
+      >
+        {rowName(item)}
+      </span>
+      <span class="block truncate font-mono text-xs text-stone-500">{rowSummary(item)}</span>
+      {#if isSiteScoped(item)}
+        <span class="block truncate text-xs text-violet-700" data-testid="row-sites">
+          @ {(item.sites ?? []).join(', ')}
+        </span>
+      {/if}
+      {#if by !== undefined}
+        <span class="block truncate text-xs text-amber-700" data-testid="override-shadowed">
+          shadowed by “{by}”
+        </span>
+      {/if}
+    </button>
+    <Toggle
+      on={item.enabled}
+      label="Enabled"
+      onchange={(on: boolean) => {
+        toggle(item.id, on);
+      }}
+    />
+  </li>
+{/snippet}
+
+{#snippet tierHeader(number: number, scope: string, count: number)}
+  <div
+    class="sticky top-0 z-10 flex items-center gap-2 border-y border-stone-200 bg-stone-100 px-3 py-1 text-xs text-stone-500"
+    data-testid="tier-header"
+  >
+    <span class="font-mono">{number}</span><span class="tracking-wide uppercase">{scope}</span>
+    <span class="rounded bg-sky-100 px-1 text-sky-800">mine</span>
+    <span class="ml-auto">{count}</span>
+  </div>
+{/snippet}
+
+{#snippet tierEnd(siteDrop: boolean, key: string)}
+  <li
+    class={['h-6', dropAt === key && 'border-t-2 border-t-sky-500']}
+    ondragover={(event) => {
+      if (dragging?.site !== siteDrop) return;
+      event.preventDefault();
+      dropAt = key;
+    }}
+    ondrop={(event) => {
+      event.preventDefault();
+      drop(undefined, siteDrop);
+    }}
+  ></li>
+{/snippet}
+
+{#snippet tier(items: readonly Item[], siteDrop: boolean)}
+  <ul data-testid={siteDrop ? 'site-tier' : 'global-tier'}>
+    {#each items as item (item.id)}
+      {@render row(item, siteDrop)}
+    {:else}
+      <li class="px-3 py-2 text-xs text-stone-400">
+        {#if !rulesStore.loaded}
+          Loading…
+        {:else if siteDrop}
+          No site {tab === 'rules' ? 'rules' : 'overrides'}{site === undefined
+            ? ''
+            : ` for ${hostOf(site)}`}.
+        {:else}
+          No global {tab === 'rules' ? 'rules' : 'overrides'}.
+        {/if}
+      </li>
+    {/each}
+    {#if items.length > 0}
+      {@render tierEnd(siteDrop, siteDrop ? 'end:site' : 'end:global')}
+    {/if}
+  </ul>
+{/snippet}
 
 <div class="flex h-screen overflow-hidden bg-white text-stone-900">
   <nav
@@ -146,12 +362,52 @@
     <div class="flex flex-col gap-0.5">
       <button
         type="button"
-        class={[navButton, view.kind === 'rules' && 'bg-white font-medium shadow-sm']}
+        class={[
+          navButton,
+          view.kind === 'rules' && site === undefined && 'bg-white font-medium shadow-sm',
+        ]}
         data-testid="nav-rules"
-        onclick={() => (view = { kind: 'rules' })}
+        onclick={() => {
+          showRules(undefined);
+        }}
       >
         All rules
       </button>
+    </div>
+    <div class="flex flex-col gap-0.5" data-testid="nav-sites">
+      <div class="px-2 text-xs tracking-wide text-stone-500 uppercase">Sites</div>
+      {#each siteOrigins as origin (origin)}
+        <button
+          type="button"
+          class={[
+            navButton,
+            'font-mono',
+            view.kind === 'rules' && site === origin && 'bg-white font-medium shadow-sm',
+          ]}
+          title={origin}
+          data-testid="nav-site"
+          onclick={() => {
+            showRules(origin);
+          }}
+        >
+          {hostOf(origin)}
+        </button>
+      {/each}
+      <form
+        class="mt-1 flex flex-col gap-1"
+        onsubmit={(event) => {
+          event.preventDefault();
+          addOrigin();
+        }}
+      >
+        <input
+          class="w-full rounded border border-stone-300 bg-white px-2 py-1 font-mono text-xs"
+          placeholder="+ origin…"
+          data-testid="add-origin"
+          bind:value={originInput}
+        />
+        {#if originError}<p class="text-xs text-red-700">{originError}</p>{/if}
+      </form>
     </div>
     <div class="flex flex-col gap-0.5">
       {#each PAGES as [page, label] (page)}
@@ -177,6 +433,93 @@
     </main>
   {:else}
     <section class="flex w-md shrink-0 flex-col border-r border-stone-200">
+      {#if site !== undefined}
+        {@const saved = siteLocaleOf(rulesStore.settings, site)}
+        <div class="flex flex-col gap-2 border-b border-stone-200 p-3" data-testid="site-header">
+          <div class="truncate font-mono text-sm font-medium" data-testid="site-header-origin">
+            {site}
+          </div>
+          <div class="flex items-center gap-2 text-xs">
+            <span class="text-stone-500">Locale</span>
+            <div class="flex overflow-hidden rounded border border-stone-300" role="group">
+              {#each LOCALES as locale (locale)}
+                <button
+                  type="button"
+                  class={[
+                    'px-2 py-0.5 font-medium',
+                    (saved ?? defaultLocaleOf(rulesStore.settings)) === locale
+                      ? 'bg-stone-900 text-white'
+                      : 'bg-white text-stone-600 hover:bg-stone-100',
+                  ]}
+                  aria-pressed={(saved ?? defaultLocaleOf(rulesStore.settings)) === locale}
+                  data-testid={`site-locale-${locale}`}
+                  onclick={() => {
+                    if (site !== undefined) void rulesStore.setSiteLocale(site, locale);
+                  }}
+                >
+                  {locale.toUpperCase()}
+                </button>
+              {/each}
+            </div>
+            <span
+              class={[
+                'rounded px-1',
+                saved === undefined ? 'bg-stone-200 text-stone-600' : 'bg-sky-100 text-sky-800',
+              ]}
+              data-testid="site-locale-source"
+            >
+              {saved === undefined ? 'default' : 'mine'}
+            </span>
+            {#if saved !== undefined}
+              <button
+                type="button"
+                class="text-sky-700 hover:underline"
+                onclick={() => {
+                  if (site !== undefined) void rulesStore.setSiteLocale(site, undefined);
+                }}
+              >
+                Reset
+              </button>
+            {/if}
+            {#if access !== undefined}
+              <span
+                class={['ml-auto', access === 'full' ? 'text-emerald-700' : 'text-stone-500']}
+                data-testid="site-access"
+              >
+                {access === 'full' ? 'full access granted' : 'activeTab only'}
+              </span>
+            {/if}
+          </div>
+          <div class="flex items-center gap-2 text-xs">
+            <span data-testid="site-rule-count">
+              {siteTier.length} site {siteTier.length === 1 ? 'rule' : 'rules'}
+            </span>
+            <span class="flex-1"></span>
+            <button
+              type="button"
+              class={smallButton}
+              data-testid="site-disable-all"
+              disabled={siteTier.length === 0}
+              onclick={() => {
+                setSiteTier(false);
+              }}
+            >
+              Disable all
+            </button>
+            <button
+              type="button"
+              class={smallButton}
+              data-testid="site-enable-all"
+              disabled={siteTier.length === 0}
+              onclick={() => {
+                setSiteTier(true);
+              }}
+            >
+              Enable all
+            </button>
+          </div>
+        </div>
+      {/if}
       <div class="flex items-center gap-1 border-b border-stone-200 p-2">
         {#each [['rules', 'Field rules'], ['overrides', 'Overrides']] as const as [key, label] (key)}
           <button
@@ -214,159 +557,29 @@
           {rulesStore.error}
         </p>
       {/if}
-      <div class="flex-1 overflow-y-auto">
-        <div
-          class="sticky top-0 z-10 flex items-center gap-2 border-y border-stone-200 bg-stone-100 px-3 py-1 text-xs text-stone-500"
-        >
-          <span class="font-mono">1</span><span class="tracking-wide uppercase">global</span>
-          <span class="rounded bg-sky-100 px-1 text-sky-800">mine</span>
-          <span class="ml-auto">{listLength}</span>
-        </div>
-        {#if tab === 'overrides'}
-          <ul data-testid="override-list">
-            {#each rulesStore.overrides as override, index (override.id)}
-              {@const by = shadowedBy.get(override.id)}
-              <li
-                draggable="true"
-                class={[
-                  'flex cursor-pointer items-start gap-2 border-b border-stone-100 px-3 py-2',
-                  selected?.id === override.id
-                    ? 'bg-sky-50 ring-1 ring-sky-300 ring-inset'
-                    : 'hover:bg-stone-50',
-                  !override.enabled && 'opacity-50',
-                  dropAt === index && 'border-t-2 border-t-sky-500',
-                ]}
-                data-testid="override-row"
-                ondragstart={(event) => {
-                  dragging = override.id;
-                  event.dataTransfer?.setData('text/plain', override.id);
-                }}
-                ondragover={(event) => {
-                  event.preventDefault();
-                  dropAt = index;
-                }}
-                ondragend={() => {
-                  dragging = undefined;
-                  dropAt = undefined;
-                }}
-                ondrop={(event) => {
-                  event.preventDefault();
-                  drop(index);
-                }}
-              >
-                <span class="w-3 pt-0.5 text-xs text-stone-300">⋮</span>
-                <button
-                  type="button"
-                  class="min-w-0 flex-1 text-left"
-                  onclick={() => (selected = { id: override.id, isNew: false })}
-                >
-                  <span class="block truncate text-sm font-medium" data-testid="override-row-name">
-                    {displayOverrideName(override)}
-                  </span>
-                  <span class="block truncate font-mono text-xs text-stone-500">
-                    {override.key} ← {override.template}
-                  </span>
-                  {#if by !== undefined}
-                    <span
-                      class="block truncate text-xs text-amber-700"
-                      data-testid="override-shadowed"
-                    >
-                      shadowed by “{by}”
-                    </span>
-                  {/if}
-                </button>
-                <Toggle
-                  on={override.enabled}
-                  label="Enabled"
-                  onchange={overrideToggler(override.id)}
-                />
-              </li>
-            {:else}
-              <li class="px-3 py-2 text-xs text-stone-400">
-                {rulesStore.loaded ? 'No overrides yet. Use + to add one.' : 'Loading…'}
-              </li>
-            {/each}
-            {#if rulesStore.overrides.length > 0}
-              <li
-                class={['h-8', dropAt === listLength && 'border-t-2 border-t-sky-500']}
-                ondragover={(event) => {
-                  event.preventDefault();
-                  dropAt = listLength;
-                }}
-                ondrop={(event) => {
-                  event.preventDefault();
-                  drop(listLength);
-                }}
-              ></li>
-            {/if}
-          </ul>
-        {:else}
-          <ul data-testid="rule-list">
-            {#each rulesStore.rules as rule, index (rule.id)}
-              <li
-                draggable="true"
-                class={[
-                  'flex cursor-pointer items-start gap-2 border-b border-stone-100 px-3 py-2',
-                  selected?.id === rule.id
-                    ? 'bg-sky-50 ring-1 ring-sky-300 ring-inset'
-                    : 'hover:bg-stone-50',
-                  !rule.enabled && 'opacity-50',
-                  dropAt === index && 'border-t-2 border-t-sky-500',
-                ]}
-                data-testid="rule-row"
-                data-rule-id={rule.id}
-                ondragstart={(event) => {
-                  dragging = rule.id;
-                  event.dataTransfer?.setData('text/plain', rule.id);
-                }}
-                ondragover={(event) => {
-                  event.preventDefault();
-                  dropAt = index;
-                }}
-                ondragend={() => {
-                  dragging = undefined;
-                  dropAt = undefined;
-                }}
-                ondrop={(event) => {
-                  event.preventDefault();
-                  drop(index);
-                }}
-              >
-                <span class="w-3 pt-0.5 text-xs text-stone-300">⋮</span>
-                <button
-                  type="button"
-                  class="min-w-0 flex-1 text-left"
-                  onclick={() => (selected = { id: rule.id, isNew: false })}
-                >
-                  <span class="block truncate text-sm font-medium" data-testid="rule-row-name">
-                    {displayName(rule)}
-                  </span>
-                  <span class="block truncate font-mono text-xs text-stone-500">
-                    {matcherSummary(rule)} → {describeAction(rule.action)}
-                  </span>
-                </button>
-                <Toggle on={rule.enabled} label="Enabled" onchange={toggler(rule.id)} />
-              </li>
-            {:else}
-              <li class="px-3 py-2 text-xs text-stone-400">
-                {rulesStore.loaded ? 'No rules yet. Use + to add one.' : 'Loading…'}
-              </li>
-            {/each}
-            {#if rulesStore.rules.length > 0}
-              <li
-                class={['h-8', dropAt === rulesStore.rules.length && 'border-t-2 border-t-sky-500']}
-                ondragover={(event) => {
-                  event.preventDefault();
-                  dropAt = rulesStore.rules.length;
-                }}
-                ondrop={(event) => {
-                  event.preventDefault();
-                  drop(rulesStore.rules.length);
-                }}
-              ></li>
-            {/if}
-          </ul>
-        {/if}
+      <div
+        class="flex-1 overflow-y-auto"
+        data-testid={tab === 'rules' ? 'rule-list' : 'override-list'}
+      >
+        <section>
+          {@render tierHeader(1, 'site', siteTier.length)}
+          {@render tier(siteTier, true)}
+        </section>
+        <section>
+          {#if site !== undefined && !globalsOpen}
+            <button
+              type="button"
+              class="w-full border-y border-stone-200 bg-stone-100 px-3 py-1 text-left text-xs text-stone-500"
+              data-testid="globals-toggle"
+              onclick={() => (globalsOpen = true)}
+            >
+              ▸ then {globalTier.length} global {globalTier.length === 1 ? 'rule' : 'rules'}
+            </button>
+          {:else}
+            {@render tierHeader(2, 'global', globalTier.length)}
+            {@render tier(globalTier, false)}
+          {/if}
+        </section>
       </div>
     </section>
 
@@ -377,6 +590,7 @@
             <OverrideEditor
               override={selectedOverride}
               newId={selected.id}
+              {defaultSites}
               onsave={saveOverride}
               ondelete={removeOverride}
             />
@@ -385,7 +599,13 @@
       {:else if tab === 'rules' && selected !== undefined && (selected.isNew || selectedRule !== undefined)}
         {#key selected.id}
           <div class="max-w-xl">
-            <RuleEditor rule={selectedRule} newId={selected.id} onsave={save} ondelete={remove} />
+            <RuleEditor
+              rule={selectedRule}
+              newId={selected.id}
+              {defaultSites}
+              onsave={save}
+              ondelete={remove}
+            />
           </div>
         {/key}
       {:else}
